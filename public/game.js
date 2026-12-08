@@ -5808,7 +5808,7 @@ function renderKassa() {
   $('#bonNa').textContent = kan ? prijs(save.bekers - tot) : '—';
   const pin = $('#pinBtn');
   pin.disabled = !mandje.length || !kan || pinBezig;
-  pin.textContent = !mandje.length ? 'Mandje is leeg' : kan ? `💳 PINNEN · 🏆 ${prijs(tot)}` : 'Saldo ontoereikend';
+  pin.innerHTML = !mandje.length ? 'Mandje is leeg' : kan ? `<img src="img/buckme.png" alt=""> BUCK HET · 🏆 ${prijs(tot)}` : 'Saldo ontoereikend';
   $('#pinMsg').textContent = mandje.length && !kan ? `Je komt ${prijs(tot - save.bekers)} bekers tekort. Leg iets terug.` : '';
 }
 $('#plusGangen').addEventListener('click', (e) => {
@@ -5860,6 +5860,30 @@ $('#bonRegels').addEventListener('click', (e) => {
   previewOutfit();
   renderShop();
 });
+// afrekenen: je pint niet, je buckt het geld via BuckMe. Soms is er een steekproefcontrole en betaal je wat bij.
+const STEEKPROEF_KANS = 0.12;
+const STEEKPROEF_REDEN = ['Er zat nog een pak stroopwafels onder in je mandje', 'Je had de bananen niet gewogen', 'Eén artikel ging twee keer door je handscanner… nee, nul keer', 'Statiegeld vergeten af te rekenen', 'Er zat een Mars in je mouw'];
+function buckMe(bedrag, klaar) {
+  const el = $('#buckme');
+  el.querySelector('.bm-bedrag').textContent = prijs(bedrag);
+  el.querySelector('.bm-status').textContent = 'Bucken…';
+  el.classList.remove('hidden', 'klaar');
+  tone(880, 0.05, 'sine', 0.05);
+  setTimeout(() => { el.classList.add('klaar'); el.querySelector('.bm-status').textContent = '✓ Gebuckt naar PLUS Walraven'; tone(1318, 0.08, 'sine', 0.07); tone(1760, 0.12, 'sine', 0.06, null, 0.08); }, 1100);
+  setTimeout(() => { el.classList.add('hidden'); klaar(); }, 2100);
+}
+function steekproef(tot, klaar) {
+  // kleine kans: een medewerker scant je mandje na en je betaalt wat bij (nooit meer dan je hebt)
+  const extra = Math.min(Math.max(50, Math.round((tot * rand(0.08, 0.2)) / 50) * 50), save.bekers - tot);
+  if (extra <= 0 || Math.random() >= STEEKPROEF_KANS) { klaar(0); return; }
+  const el = $('#steekproef');
+  el.querySelector('.sp-reden').textContent = pick(STEEKPROEF_REDEN);
+  el.querySelector('.sp-extra').textContent = '+ 🏆 ' + prijs(extra);
+  el.classList.remove('hidden');
+  tone(330, 0.25, 'square', 0.07); tone(262, 0.35, 'square', 0.07, null, 0.25); buzz([80, 60, 80]);
+  recordStat('steekproef', 1);
+  el.querySelector('button').onclick = () => { el.classList.add('hidden'); klaar(extra); };
+}
 $('#pinBtn').addEventListener('click', () => {
   const tot = mandTotaal();
   if (!mandje.length || tot > save.bekers || pinBezig) return;
@@ -5868,22 +5892,24 @@ $('#pinBtn').addEventListener('click', () => {
   // elk artikel gaat piepend over de scanner
   const regels = [...document.querySelectorAll('#bonRegels li')];
   regels.forEach((li, i) => setTimeout(() => { li.classList.add('gescand'); tone(1850, 0.09, 'square', 0.06); }, 180 + i * 230));
-  setTimeout(() => {
-    save.bekers -= tot;
+  setTimeout(() => steekproef(tot, (extra) => buckMe(tot + extra, () => {
+    save.bekers -= tot + extra;
     const gekocht = mandje;
     for (const m of mandje) { save.owned[m.tab + ':' + m.id] = true; save.eq[m.tab] = m.id; shopSel[m.tab] = m.id; if (m.tab === 'shirt' && !mandje.some((o) => o.tab === 'outfit')) save.eq.outfit = 'geen'; }
     mandje = [];
+    recordStat('gebuckt', 1);
     persist();
     applyOutfit();
     sfx.power();
-    bubble(jens.head, pick(['Strak!', 'Lekker man', 'Bonnetje mag weg', 'Zo ga ik de stad in', 'Bedankt PLUS']), '', 1.4, 0.5);
+    bubble(jens.head, extra ? pick(['Pfff, steekproef…', 'Echt weer ik', 'Dat was niet expres!']) : pick(['Strak!', 'Lekker man', 'Bonnetje mag weg', 'Zo ga ik de stad in', 'Bedankt PLUS', 'Gebuckt!']), '', 1.4, 0.5);
     pinBezig = false;
     renderShop();
-    $('#bonRegels').innerHTML = gekocht.map((m) => `<li><span>${icoon(m.tab, m.id)} ${artikel(m.tab, m.id).name}</span><b>${prijs(artikel(m.tab, m.id).price)}</b></li>`).join('') + '<li class="leeg betaald">✓ BETAALD · Bedankt en tot ziens bij de PLUS!</li>';
-    $('#bonTotaal').textContent = prijs(tot);
-    $('#bonSaldo').textContent = prijs(save.bekers + tot);
+    $('#bonRegels').innerHTML = gekocht.map((m) => `<li><span>${icoon(m.tab, m.id)} ${artikel(m.tab, m.id).name}</span><b>${prijs(artikel(m.tab, m.id).price)}</b></li>`).join('')
+      + (extra ? `<li><span>🔎 Steekproefcorrectie</span><b>${prijs(extra)}</b></li>` : '') + '<li class="leeg betaald">✓ GEBUCKT MET BUCKME · Bedankt en tot ziens bij de PLUS!</li>';
+    $('#bonTotaal').textContent = prijs(tot + extra);
+    $('#bonSaldo').textContent = prijs(save.bekers + tot + extra);
     $('#bonNa').textContent = prijs(save.bekers);
-  }, 400 + regels.length * 230);
+  })), 400 + regels.length * 230);
 });
 
 // ---------- ranglijst ----------
@@ -16263,4 +16289,4 @@ const ARC = {
   },
 };
 
-window.__jr = { hartAppje, get hartT() { return hartT; }, spawnKlimaat, fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
+window.__jr = { steekproef, buckMe, hartAppje, get hartT() { return hartT; }, spawnKlimaat, fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
