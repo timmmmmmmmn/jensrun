@@ -5214,7 +5214,7 @@ function updateRun(dt) {
   } else if (seg?.active && seg.type !== 'kermis') {
     pose(jens, seg.type === 'waal' ? 'swim' : seg.type === 'achtbaan' ? 'sit' : 'slide', dt);
   } else if (brommerT > 0) {
-    brommerT -= dt / (runUp.brommer ? 1.7 : 1);
+    brommerT -= dt / (runUp.brommer ? 1.7 * lkK('brommer') : 1);
     pose(jens, 'sit', dt);
     updatePatrickRijder(dt);
     for (const w of moped.userData.wheels) w.rotation.x -= m / 0.3;
@@ -5235,7 +5235,7 @@ function updateRun(dt) {
     pose(jens, player.slideT > 0 ? 'slide' : !player.grounded ? 'jump' : sticker.t > 0 ? 'reach' : mode === 'telefoon' ? 'phone' : 'run', dt, clamp(speed / 12, 0.9, 1.7));
   }
   if (bekerT > 0) bekerT -= dt;
-  if (invulnT > 0) invulnT -= dt / (runUp.brommer ? 2.5 : 1);
+  if (invulnT > 0) invulnT -= dt / (runUp.brommer ? 2.5 * lkK('brommer') : 1);
   updateUpgrades(dt);
   if (nearT > 0) nearT -= dt;
   jens.root.visible = invulnT > 0 && brommerT <= 0 && fietsT <= 0 ? Math.floor(now() * 14) % 2 === 0 : true;
@@ -8609,6 +8609,17 @@ const LK_ITEMS = [
   { id: 'plakker', icon: '🧑', name: 'Plakmaatje', price: 350, text: 'Een blonde vriend rent met je mee en plakt op elke paal een sticker. Meer punten.' },
   { id: 'wk', icon: '🏆', name: 'De WK beker', price: 200, text: '2× bekers voor 10 seconden, zodra je de gang weer in rent.' },
 ];
+// leeggekocht en in dezelfde run nog een keer binnen? Dan kun je de spullen upgraden: elke stap +25%
+const LK_UP = {
+  brommer: { name: 'Schakelbrommer +25%', text: 'De brommer en je veilige tijd na een klap duren nog eens 25% langer.' },
+  thunder: { name: 'Thunderking +25%', text: '25% vaker vuurwerk op alle drie de banen.' },
+  plakker: { name: 'Plakmaatje +25%', text: 'Elke sticker van je maatje levert 25% meer punten op.' },
+  wk: { name: 'WK beker +25%', text: 'Nog een ronde 2× bekers, 25% langer dan de vorige.' },
+};
+const lkLv = (id) => runUp.lv?.[id] || 0;
+const lkK = (id) => 1 + 0.25 * lkLv(id);
+const lkUpPrijs = (it) => Math.round((it.price * (1 + lkLv(it.id))) / 50) * 50;
+const lkLeeg = () => LK_ITEMS.every((it) => runUp[it.id]);
 let runUp = {}, wkT = 0, thunderT = 3, lkKans = false, lkRoom = null, lkPrev = 0;
 const LK_X = 700;
 // blond, strak achterovergekamd haar, geen naam
@@ -8672,7 +8683,16 @@ function buildLkRoom() {
 }
 function renderLk() {
   $('#lkBekers').textContent = save.bekers.toLocaleString('nl-NL');
-  $('#lkList').innerHTML = LK_ITEMS.map((it) => `<button class="lk-item ${runUp[it.id] ? 'got' : save.bekers < it.price ? 'cant' : ''}" data-lk="${it.id}"><i>${it.icon}</i><b>${it.name}</b><em>${runUp[it.id] ? '✓ Gekocht' : `🏆 ${it.price}`}</em><small>${it.text}</small></button>`).join('');
+  // tweede keer binnen en alles al gekocht: upgrades
+  const up = runUp.leeg;
+  $('#lkamer').classList.toggle('up', !!up);
+  $('#lkList').innerHTML = LK_ITEMS.map((it) => {
+    if (up) {
+      const p = lkUpPrijs(it), lv = lkLv(it.id);
+      return `<button class="lk-item ${save.bekers < p ? 'cant' : ''}" data-lk="${it.id}"><i>${it.icon}</i><b>${LK_UP[it.id].name}</b><em>🏆 ${p}${lv ? ` · nu +${lv * 25}%` : ''}</em><small>${LK_UP[it.id].text}</small></button>`;
+    }
+    return `<button class="lk-item ${runUp[it.id] ? 'got' : save.bekers < it.price ? 'cant' : ''}" data-lk="${it.id}"><i>${it.icon}</i><b>${it.name}</b><em>${runUp[it.id] ? '✓ Gekocht' : `🏆 ${it.price}`}</em><small>${it.text}</small></button>`;
+  }).join('');
 }
 function enterLk() {
   fade();
@@ -8685,8 +8705,10 @@ function enterLk() {
   jens.root.position.set(LK_X - 1.3, 0, 0);
   jens.root.rotation.set(0, 0, 0);
   jensBike.visible = false;
+  runUp.leeg = lkLeeg(); // pas bij een volgend bezoek worden het upgrades
   showScreen('#lkamer');
   renderLk();
+  if (runUp.leeg) toast('⬆️ UPGRADES!<small>Je had de lerarenkamer al leeggekocht: maak je spullen sterker</small>', 2.2);
   sfx.schoolbel();
 }
 function lkCamera() {
@@ -8698,6 +8720,17 @@ $('#lkList').addEventListener('click', (e) => {
   const b = e.target.closest('[data-lk]');
   if (!b) return;
   const it = LK_ITEMS.find((x) => x.id === b.dataset.lk);
+  if (runUp.leeg) {
+    const p = lkUpPrijs(it);
+    if (save.bekers < p) { note(`Je mist nog ${p - save.bekers} bekers`); tone(180, 0.15, 'square', 0.06); return; }
+    save.bekers -= p; persist();
+    runUp.lv = { ...runUp.lv, [it.id]: lkLv(it.id) + 1 };
+    if (it.id === 'wk') runUp.wkUsed = false; // nog een ronde dubbele bekers
+    recordStat('lkupgrade', 1);
+    sfx.power(); toast(`⬆️ ${LK_UP[it.id].name}<small>Nu +${lkLv(it.id) * 25}% voor de rest van de run</small>`, 1.6);
+    renderLk();
+    return;
+  }
   if (runUp[it.id]) return;
   if (save.bekers < it.price) { note(`Je mist nog ${it.price - save.bekers} bekers`); tone(180, 0.15, 'square', 0.06); return; }
   save.bekers -= it.price; persist();
@@ -8715,7 +8748,7 @@ $('#lkBack').addEventListener('click', () => {
   hemi.color.set('#ffffff'); hemi.groundColor.set('#9a9080'); hemi.intensity = 2.0; sun.intensity = 0.8;
   state = 'run';
   invulnT = Math.max(invulnT, 1);
-  if (runUp.wk && !runUp.wkUsed) { runUp.wkUsed = true; wkT = 10; }
+  if (runUp.wk && !runUp.wkUsed) { runUp.wkUsed = true; wkT = 10 * lkK('wk'); }
   if (runUp.plakker) { plakMaatje.root.visible = true; plakMaatje.root.position.set(player.x + 1, 0, 4); }
   if (runUp.thunder) thunderT = 2;
 });
@@ -8739,7 +8772,7 @@ function thunderVolley() {
 // het plakmaatje rent naar de eerstvolgende paal en plakt er een sticker op
 function updateUpgrades(dt) {
   if (wkT > 0) wkT -= dt;
-  if (runUp.thunder && !indoor && (thunderT -= dt) <= 0) { thunderT = 7; thunderVolley(); }
+  if (runUp.thunder && !indoor && (thunderT -= dt) <= 0) { thunderT = 7 / lkK('thunder'); thunderVolley(); }
   if (!runUp.plakker) return;
   const pm = plakMaatje.root;
   pm.visible = !indoor && !seg?.active && !wildBoven();
@@ -8759,7 +8792,7 @@ function updateUpgrades(dt) {
     pl.position.set(-side * 0.1, 1.45, 0);
     next.add(pl);
     next.userData.sticker = pl;
-    const pts = 60 * (bekerT > 0 ? 2 : 1) * scoreMult();
+    const pts = Math.round(60 * lkK('plakker')) * (bekerT > 0 ? 2 : 1) * scoreMult();
     score += pts;
     missionEvent('sticker');
     tone(240, 0.08, 'square', 0.05);
@@ -10807,7 +10840,13 @@ Object.assign(SPECIAL_EXTRA, {
     g.add(mesh(sphG(0.5, 10, 7), wit, 0, 0.45, 0)); g.add(mesh(sphG(0.36, 10, 7), wit, 0, 1.1, 0)); g.add(mesh(sphG(0.25, 10, 7), wit, 0, 1.55, 0));
     const neus = mesh(coneG(0.05, 0.25, 6), M('#ff7b00'), 0, 1.55, 0.3); neus.rotation.x = Math.PI / 2; g.add(neus);
     g.add(mesh(cylG(0.18, 0.2, 0.3, 8), M('#141414'), 0, 1.85, 0));
-    g.add(mesh(box(0.5, 0.08, 0.1), M('#c8202b'), 0, 1.33, 0.18));
+    // NEC-sjaal om de nek, kolen-ogen en een mond van steentjes (zoals op het kerst-startscherm)
+    const sj = mesh(cached('sjaalGeo', () => cylG(0.27, 0.32, 0.13, 12, 1, true)), cached('necSjaal', () => new THREE.MeshLambertMaterial({ map: psxTex(new THREE.TextureLoader().load('img/nec-sjaal.png')), side: THREE.DoubleSide })), 0, 1.34, 0);
+    sj.rotation.y = -Math.PI / 2; g.add(sj);
+    const slip = mesh(box(0.12, 0.42, 0.03), M('#c8102e'), 0.16, 1.12, 0.3); slip.rotation.z = 0.15; g.add(slip);
+    const kool = M('#111');
+    for (const sx of [-0.08, 0.08]) g.add(mesh(sphG(0.035, 6, 4), kool, sx, 1.62, 0.22));
+    for (let i = 0; i < 5; i++) g.add(mesh(sphG(0.018, 4, 3), kool, -0.08 + i * 0.04, 1.47 - Math.sin((i / 4) * Math.PI) * 0.03, 0.23));
     g.add(makeShadow(1.2, 1.2));
     return addObj('sneeuwpop', g, LANES[lane], z, 1.0, 1.0, 1.4, { gen: 'stumble' });
   },
