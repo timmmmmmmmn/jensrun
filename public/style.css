@@ -1532,3 +1532,4 @@ html.oudnieuw #menu.fm::before {
 .vl-meter b { position: relative; display: block; text-align: center; line-height: 28px; color: #fff; font: 20px Anton, Impact, sans-serif; text-shadow: 1px 1px 0 #000; }
 .vl-geld { align-self: center; background: rgba(15,20,35,.88); color: #ffd23f; border-radius: 12px; padding: 6px 14px; font-weight: 800; text-align: center; }
 .vl-geld small { display: block; color: #fff; opacity: .7; font-weight: 600; font-size: 11px; }
+.nitro.f4 { background: linear-gradient(#2a2733, #0c0b10); box-shadow: 0 4px 0 #000, 0 0 0 3px #ffd23f inset; color: #ffd23f; }

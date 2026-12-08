@@ -3164,6 +3164,22 @@ function makeNitraat() {
   const lont = mesh(box(0.015, 0.12, 0.015), M('#2f7d32'), 0, 0.18, 0); lont.rotation.z = 0.3; g.add(lont);
   return g;
 }
+// Dumbum 5G F4: een dikke zwart-gouden koker, zeldzamer dan de nitraat
+const dumbumMat = new THREE.MeshLambertMaterial({ map: canvasTex(64, 32, (x) => {
+  x.fillStyle = '#16141c'; x.fillRect(0, 0, 64, 32);
+  x.fillStyle = '#ffd23f'; x.fillRect(0, 3, 64, 3); x.fillRect(0, 26, 64, 3);
+  x.font = 'bold 11px Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText('DUMBUM 5G', 32, 12); x.fillStyle = '#e2231a'; x.fillText('F4', 32, 21);
+  grain(x, 64, 32, 20);
+}) });
+const dumbumGeo = cylG(0.16, 0.16, 0.42, 10);
+function makeDumbum() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(dumbumGeo, dumbumMat));
+  g.add(mesh(cylG(0.165, 0.165, 0.03, 10), M('#ffd23f'), 0, 0.21, 0));
+  const lont = mesh(box(0.02, 0.16, 0.02), M('#2f7d32'), 0, 0.29, 0); lont.rotation.z = 0.3; g.add(lont);
+  return g;
+}
 const ringGeo = torG(0.7, 0.05, 8, 32);
 const POWER_LOOK = {
   sjaal: { ring: '#1f7a3a', label: 'NEC-SJAAL · MAGNEET', bg: '#c8202b', sx: 2.0 },
@@ -3171,6 +3187,7 @@ const POWER_LOOK = {
   brommer: { ring: '#ffd23f', label: 'BROMMER', bg: '#1d1a24', sx: 1.3 },
   'beker-van-ons': { ring: '#ff8a00', label: 'DE BEKER IS VAN ONS', bg: '#ff8a00', sx: 2.2 },
   nitraat: { ring: '#e2231a', label: 'DUM BUM NITRAAT', bg: '#c8202b', sx: 2.0 },
+  dumbum: { ring: '#ffd23f', label: 'DUMBUM 5G F4', bg: '#16141c', sx: 2.0 },
   kist: { ring: '#b18cff', label: 'MYSTERY KIST', bg: '#6a2a9a', sx: 1.8 },
   darko: { ring: '#c8202b', label: 'DARKO · NEC #6', bg: '#1f7a3a', sx: 1.7 },
   kruiwagen: { ring: '#2f8a3a', label: 'KRUIWAGEN', bg: '#2f8a3a', sx: 1.6 },
@@ -3201,6 +3218,8 @@ function makePower(type) {
     for (const [x, z] of [[-0.1, 0.05], [0.1, 0.05], [0, -0.1]]) { const n = makeNitraat(); n.position.set(x, 0, z); bundle.add(n); }
     bundle.scale.setScalar(1.6);
     g.add(bundle);
+  } else if (type === 'dumbum') {
+    const d = makeDumbum(); d.scale.setScalar(1.8); d.rotation.z = 0.2; g.add(d);
   } else {
     g.add(makeCup(1.6, bekerMat, 'high'));
   }
@@ -3410,7 +3429,7 @@ let speed = 0, baseSpeed = 0, dist = 0, score = 0, runBekers = 0;
 let spawnZ = -40, nextSign = 0, nextPower = 0, streetIdx = 0, nextRegen = 260, firstPower = true;
 let nearT = 0, chaseDist = 4.6, brommerT = 0, bekerT = 0, invulnT = 0;
 let jacht = null; // Shane jaagt: { rol, bot, t, o: de ander, pw, slowT, trapQ, klaar, win, titel, tekst }
-let nitraten = 0;
+let nitraten = 0, dumbums = 0; // dumbum 5G F4: blaast alle drie de banen tegelijk op
 const shots = [], particles = [];
 let runTime = 0, lastRun = null, shoutCool = 0, nextMilestone = 500, nextVrouw = 0, bestPassed = false, streak = 0;
 let deathNote = '', telefoon2At = -1;
@@ -3489,7 +3508,7 @@ function resetRun() {
   spawnZ = -42; nextSign = 380; nextPower = rand(85, 130); nextRegen = 260; firstPower = true; streetIdx = Math.floor(Math.random() * STREETS.length);
   nearT = 0; chaseDist = 3.2; brommerT = 0; bekerT = 0; invulnT = 0; chaseX = 0; vanZ = 34; omroepK = 0; rijTel.clear(); runUp = {}; wkT = 0; thunderT = 3; duizeligT = 0.001; lkKans = false; plakMaatje.root.visible = false;
   deathT = 0; shakeT = 0; runTime = 0; lineT = mode === 'telefoon' ? rand(30, 45) : rand(6, 9); toetT = rand(4, 7);
-  nitraten = 0;
+  nitraten = 0; dumbums = 0;
   for (const sh of shots) scene.remove(sh.mesh);
   for (const pa of particles) release(pa.sp);
   shots.length = 0; particles.length = 0;
@@ -3738,7 +3757,8 @@ function spawnRow(z) {
     else if (ahead > nextPower && brommerT <= 0 && bekerT <= 0 && weekly?.rule.id !== 'geenpower') {
       nextPower = ahead + rand(200, 340);
       // de eerste is altijd een mystery kist: meteen iets spannends
-      const type = firstPower ? 'kist' : pick(['brommer', 'beker-van-ons', 'kruiwagen', 'nitraat', 'sjaal', 'fiets', 'fiets', 'fiets', 'fiets', 'fiets', 'kist', 'kist', 'kist', 'darko', 'darko']);
+      let type = firstPower ? 'kist' : pick(['brommer', 'beker-van-ons', 'kruiwagen', 'nitraat', 'dumbum', 'sjaal', 'fiets', 'fiets', 'fiets', 'fiets', 'fiets', 'kist', 'kist', 'kist', 'darko', 'darko']);
+      if (type === 'dumbum' && (Math.random() < 0.6 || jacht)) type = 'nitraat'; // zeldzaam: ongeveer half zo vaak als een nitraat
       firstPower = false;
       addObj('power', makePower(type), LANES[freeLane], z, 0, 0, 0, { y: 1.0, type });
     } else if (Math.random() < (early ? 1 : 0.65)) {
@@ -3874,10 +3894,11 @@ $('#nitroBtn').addEventListener('touchstart', (e) => { e.preventDefault(); throw
 let hudScore = -1, hudPowers = '', hudTick = 1;
 function updateHud() {
   updateStoryHud();
-  if (hudNitro !== nitraten) {
-    hudNitro = nitraten;
-    $('#nitroBtn').classList.toggle('hidden', nitraten <= 0);
-    $('#nitroBtn span').textContent = '×' + nitraten;
+  if (hudNitro !== nitraten + dumbums * 1000) {
+    hudNitro = nitraten + dumbums * 1000;
+    $('#nitroBtn').classList.toggle('hidden', nitraten <= 0 && dumbums <= 0);
+    $('#nitroBtn').classList.toggle('f4', dumbums > 0); // de dumbum gaat altijd eerst
+    $('#nitroBtn span').textContent = dumbums > 0 ? 'F4 ×' + dumbums : '×' + nitraten;
   }
   const sc = Math.floor(score);
   if (sc !== hudScore) {
@@ -4247,7 +4268,7 @@ function aanbodNee() {
   finishRun();
 }
 $('#aanbodNee').addEventListener('click', aanbodNee);
-const ADS = ['ads/smashit.mp4', 'ads/agora.mp4', 'ads/go.mp4', 'ads/nijmegenactueel.mp4', 'ads/plus.mp4', 'ads/patricus.mp4', 'ads/hohoho.mp4', 'ads/istanbulcola.mp4', 'ads/rocketleague.mp4', 'ads/doekoe.mp4', 'ads/mast.mp4', 'ads/knalbel.mp4', 'ads/bosweg.mp4', 'ads/hooligans.mp4', 'ads/shane.mp4', 'ads/stadstour.mp4', 'ads/hatert.mp4', 'ads/linus.mp4', 'ads/wild.mp4', 'ads/jos.mp4', 'ads/skitta.mp4', 'ads/cijfernu.mp4', 'ads/mcmalden.mp4', 'ads/powerbank.mp4', 'ads/trekker.mp4', 'ads/patrick.mp4', 'ads/lerarenkamer.mp4', 'ads/movie.mp4', 'ads/saar.mp4', 'ads/asmr.mp4', 'ads/woesoe.mp4', 'ads/angrymo.mp4', 'ads/hatertbellen.mp4', 'ads/leerlingenraad.mp4', 'ads/horror.mp4', 'ads/actiefiguren.mp4', 'ads/navikarta.mp4', 'ads/goserie.mp4', 'ads/sint.mp4', 'ads/jensfonds.mp4', 'ads/nec.mp4', 'ads/visithatert.mp4'];
+const ADS = ['ads/smashit.mp4', 'ads/agora.mp4', 'ads/go.mp4', 'ads/nijmegenactueel.mp4', 'ads/plus.mp4', 'ads/patricus.mp4', 'ads/hohoho.mp4', 'ads/istanbulcola.mp4', 'ads/rocketleague.mp4', 'ads/doekoe.mp4', 'ads/mast.mp4', 'ads/knalbel.mp4', 'ads/bosweg.mp4', 'ads/hooligans.mp4', 'ads/shane.mp4', 'ads/stadstour.mp4', 'ads/hatert.mp4', 'ads/linus.mp4', 'ads/wild.mp4', 'ads/jos.mp4', 'ads/skitta.mp4', 'ads/cijfernu.mp4', 'ads/mcmalden.mp4', 'ads/powerbank.mp4', 'ads/trekker.mp4', 'ads/patrick.mp4', 'ads/lerarenkamer.mp4', 'ads/movie.mp4', 'ads/saar.mp4', 'ads/asmr.mp4', 'ads/woesoe.mp4', 'ads/angrymo.mp4', 'ads/hatertbellen.mp4', 'ads/leerlingenraad.mp4', 'ads/horror.mp4', 'ads/actiefiguren.mp4', 'ads/navikarta.mp4', 'ads/goserie.mp4', 'ads/sint.mp4', 'ads/jensfonds.mp4', 'ads/nec.mp4', 'ads/visithatert.mp4', 'ads/fakkelverkoop.mp4', 'ads/fietsenverjaardagen.mp4'];
 var respawned = false, respawnDist = 0, adOpen = false;
 let adVorige = -1;
 const magRespawn = (s) => !respawned && s > 0 && !jacht && !live && !curLevel && !mapSeed && !MODES[mode]?.mini;
@@ -4616,7 +4637,25 @@ function updKruiwagenPower(dt) {
   }
   if (kruiwagenLeft <= 0) kruiwagenT = Math.min(kruiwagenT, 1.2);
 }
+function throwDumbum() {
+  dumbums--;
+  // het dichtstbijzijnde obstakel in welke baan dan ook; hij landt midden op de weg
+  let target = null;
+  for (const o of objs) {
+    if (!(SLOOPBAAR.has(o.kind) || o.gen) || o.hit || o.kind === 'deco') continue;
+    if (o.z > -1.5 || o.z < -65) continue;
+    if (Math.abs(o.x) > ROAD_W / 2 + 0.5) continue;
+    if (!target || o.z > target.z) target = o;
+  }
+  const m = makeDumbum();
+  m.position.set(player.x, 1.3, -0.4);
+  scene.add(m);
+  shots.push({ mesh: m, x: player.x, z: -0.4, t: 0, target, startZ: -0.4, breed: true });
+  sfx.sis();
+  hudNitro = -1;
+}
 function throwNitraat() {
+  if (state === 'run' && dumbums > 0) return throwDumbum();
   if (state !== 'run' || nitraten <= 0) return;
   nitraten--;
   let target = null;
@@ -4641,32 +4680,41 @@ function updateShots(dt) {
     sh.t += dt;
     sh.z -= 34 * dt;
     const tg = sh.target && !sh.target.hit && !sh.target.dead ? sh.target : null;
-    if (tg) sh.x = damp(sh.x, tg.x, tg.isBoss ? 12 : 8, dt);
+    if (tg) sh.x = damp(sh.x, sh.breed ? 0 : tg.x, tg.isBoss ? 12 : 8, dt);
+    else if (sh.breed) sh.x = damp(sh.x, 0, 8, dt);
     const endZ = tg ? tg.z : -45;
     const prog = clamp((sh.startZ - sh.z) / Math.max(1, sh.startZ - endZ), 0, 1);
     sh.mesh.position.set(sh.x, 1.3 + Math.sin(prog * Math.PI) * 2.2 - prog * 0.9, sh.z);
     sh.mesh.rotation.x += dt * 12;
     if (Math.random() < 0.7) burst(sh.mesh.position, 1, 1, sparkMats[0], 0.3);
     if (sh.z <= endZ + 0.2 || sh.t > 2) {
-      explode(sh.x, sh.z);
+      explode(sh.breed ? 0 : sh.x, sh.z, sh.breed);
       scene.remove(sh.mesh);
       shots.splice(i, 1);
     }
   }
 }
-function explode(x, z) {
-  buzz(90);
-  fxFlash('#ffb050', 0.3);
+function explode(x, z, breed = false) {
+  buzz(breed ? [90, 60, 90, 60, 140] : 90);
+  fxFlash(breed ? '#ffd23f' : '#ffb050', breed ? 0.5 : 0.3);
   if (!miniSnd('nitraat', 1.4)) sfx.boem();
-  shakeT = 0.5;
+  shakeT = breed ? 0.9 : 0.5;
   flash(false);
-  burst(new THREE.Vector3(x, 1, z), 60, 9, fireMats, 1.3);
-  hitBoss(x, z);
-  hitEbos(x, z);
+  if (breed) {
+    // drie klappen naast elkaar, kort na elkaar, en een gouden regen erboven
+    for (const lx of LANES) burst(new THREE.Vector3(lx, 1, z), 50, 10, fireMats, 1.4);
+    burst(new THREE.Vector3(0, 4, z), 40, 8, [goldMat, ...sparkMats], 1.6);
+    fwBang(1.6, 0.15, true);
+    for (const lx of LANES) { hitBoss(lx, z); hitEbos(lx, z); }
+  } else {
+    burst(new THREE.Vector3(x, 1, z), 60, 9, fireMats, 1.3);
+    hitBoss(x, z);
+    hitEbos(x, z);
+  }
   let n = 0;
   for (const o of objs) {
     if (!(SLOOPBAAR.has(o.kind) || o.gen || o.task) || o.hit || o.dead) continue;
-    if (Math.abs(o.x - x) > 2.8 + o.w / 2 || Math.abs(o.z - z) > 4.5 + o.d / 2) continue;
+    if (breed ? Math.abs(o.x) > ROAD_W / 2 + 0.5 || Math.abs(o.z - z) > 7 + o.d / 2 : Math.abs(o.x - x) > 2.8 + o.w / 2 || Math.abs(o.z - z) > 4.5 + o.d / 2) continue;
     o.hit = true;
     o.fly = { vx: (o.x - x) * 3 + rand(-3, 3), vy: rand(9, 14), vz: rand(-4, 8), r: rand(-10, 10) };
     onDestroyed(o);
@@ -4676,7 +4724,7 @@ function explode(x, z) {
     const pts = n * 100 * (bekerT > 0 ? 2 : 1);
     missionEvent('sloop', n);
     score += pts;
-    toast(`💥 ${n}× GESLOOPT<small>+${pts} punten</small>`, 1.4);
+    toast(breed ? `💣 DUMBUM 5G F4<small>${n}× GESLOOPT · +${pts} punten</small>` : `💥 ${n}× GESLOOPT<small>+${pts} punten</small>`, breed ? 1.8 : 1.4);
     verslaggever('nitraat');
     if (Math.random() < 0.3) goodShout(true);
     else bubble(chaser().head, pick(['WAT DOE JE?!', 'DAT IS ILLEGAAL!', 'NITRAAT?!']), mode === 'terror' ? 'angry' : '', 1.4);
@@ -4971,6 +5019,13 @@ function activatePower(type) {
     nitraten += 2;
     hudNitro = -1;
     toast('🧨 +2 NITRATEN', 1);
+    return;
+  }
+  if (type === 'dumbum') {
+    dumbums += 2;
+    toast(`💣 DUMBUM 5G F4!<small>Zeldzaam! Blaast alle drie de banen op · ${matchMedia('(pointer: coarse)').matches ? 'tik op 🧨' : 'druk op E'}</small>`, 2.6);
+    hype('💣 DUMBUM 5G F4', 'mega');
+    goodShout(true);
     return;
   }
   if (type === 'nitraat') {
