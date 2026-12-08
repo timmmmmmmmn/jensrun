@@ -1484,16 +1484,12 @@ html.oudnieuw #menu.fm::before {
 @keyframes jr-knal { 0%, 100% { opacity: .2; } 8% { opacity: 1; } }
 
 /* ---------- appje met een hartje (extra leven) ---------- */
-#appje { position: fixed; left: 50%; top: 58px; z-index: 60; width: min(340px, calc(100vw - 32px)); display: flex; gap: 10px; align-items: center;
-  padding: 10px 14px; border-radius: 18px; background: rgba(245,245,247,.94); color: #111; box-shadow: 0 8px 30px rgba(0,0,0,.35);
-  transform: translate(-50%, -140%); transition: transform .35s cubic-bezier(.2,1.3,.4,1), opacity .3s; font-family: system-ui, -apple-system, sans-serif; pointer-events: none; }
-#appje.in { transform: translate(-50%, 0); }
-#appje.weg { transform: translate(-50%, -140%); opacity: 0; }
-#appje .ap-ico { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(#5df07a, #1fbf45); display: grid; place-items: center; font-size: 20px; flex: none; }
-#appje .ap-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-#appje small { font-size: 11px; color: #777; letter-spacing: .3px; }
-#appje b { font-size: 15px; }
-#appje span { font-size: 22px; }
+#appje { position: fixed; left: 50%; top: 58px; z-index: 60; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  background: rgba(255,255,255,.92); box-shadow: 0 8px 30px rgba(0,0,0,.35); pointer-events: none;
+  transform: translate(-50%, -160%); transition: transform .35s cubic-bezier(.2,1.3,.4,1), opacity .3s; }
+#appje.in { transform: translate(-50%, 0) scale(1.15); }
+#appje.weg { transform: translate(-50%, -160%); opacity: 0; }
+#appje span { font-size: 34px; line-height: 1; }
 #hud .power.hart .bar i { background: #ff2d55; }
 
 /* ---------- BuckMe i.p.v. pinnen, en de steekproefcontrole ---------- */
@@ -1516,3 +1512,21 @@ html.oudnieuw #menu.fm::before {
 #steekproef .sp-reden { font-style: italic; color: #555; }
 #steekproef .sp-extra { font-size: 30px; font-weight: 800; margin: 6px 0 12px; }
 #steekproef .btn { background: #e2231a; color: #fff; border-radius: 12px; padding: 10px 16px; border: 0; }
+
+/* ---------- My Flying Jens: upgradewinkel en meters ---------- */
+#miniCtl.vl-winkel { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(760px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 10px; pointer-events: auto; }
+.vl-ups { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+@media (max-width: 700px) { .vl-ups { grid-template-columns: repeat(3, 1fr); } }
+.vl-up { display: flex; flex-direction: column; align-items: center; gap: 2px; background: rgba(15,20,35,.88); color: #fff; border: 2px solid rgba(255,255,255,.2); border-radius: 14px; padding: 8px 6px; font: inherit; cursor: pointer; }
+.vl-up i { font-size: 26px; font-style: normal; }
+.vl-up b { font-size: 14px; }
+.vl-up small { font-size: 10px; opacity: .75; text-align: center; line-height: 1.15; min-height: 2.3em; }
+.vl-up .vl-lv { font-size: 9px; letter-spacing: 1px; color: #ffd23f; }
+.vl-up em { font-style: normal; font-weight: 800; color: #ffd23f; font-size: 13px; }
+.vl-up.cant { opacity: .55; }
+.vl-up.max em { color: #7dff9a; }
+.vl-go { background: linear-gradient(#ffe05a, #ffb800); color: #111; border: 0; border-radius: 14px; padding: 14px; font: 26px Anton, Impact, sans-serif; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 0 #9a6a00; }
+.vl-meter { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: min(420px, 80vw); height: 34px; border-radius: 17px; background: rgba(0,0,0,.6); border: 3px solid #fff; overflow: hidden; }
+.vl-meter i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, #4dd2ff, #ffd23f); }
+.vl-meter.kracht i { background: linear-gradient(90deg, #7dff6a, #ffd23f 70%, #ff3b3b); }
+.vl-meter b { position: relative; display: block; text-align: center; line-height: 28px; color: #fff; font: 20px Anton, Impact, sans-serif; text-shadow: 1px 1px 0 #000; }
