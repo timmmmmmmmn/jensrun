@@ -231,6 +231,7 @@ const SHOP = {
     { id: 'duif', name: 'Duif', price: 750 },
     { id: 'hond', name: 'Saar de hond', price: 1050 },
     { id: 'sef', name: 'Sef (heel klein)', price: 900 },
+    { id: 'jetten', name: 'Rob Jetten (mini)', price: 1500 },
   ] },
   bril: { label: 'Bril', items: [
     { id: 'geen', name: 'Geen bril', price: 0 },
@@ -1826,7 +1827,7 @@ function buildBril(group, style) {
 
 // ---------- persoon ----------
 // hoofdrolspelers krijgen alle details; figuranten een lichtere versie
-const FULL_PEOPLE = new Set(['jesse', 'tim', 'patrick', 'jens', 'fietser', 'shane', 'toeterhater', 'docent', 'jos', 'boa', 'boa2', 'cameraman', 'ghost', 'jules', 'linus', 'sef']);
+const FULL_PEOPLE = new Set(['jetten', 'jesse', 'tim', 'patrick', 'jens', 'fietser', 'shane', 'toeterhater', 'docent', 'jos', 'boa', 'boa2', 'cameraman', 'ghost', 'jules', 'linus', 'sef']);
 function makePerson(o) {
   const root = new THREE.Group();
   root.userData.isPerson = true;
@@ -11438,6 +11439,20 @@ function makeSaar() {
 }
 // Sef: een piepklein vriendje in een blauwe hoodie dat met Jens meerent
 const SEF_ROEP = ['Hebbes!', 'Voor jou, Jens!', 'Beker!', 'Wacht op mij!'];
+const JETTEN_ROEP = ['Het kan wél!', 'Ik heb er zin in!', 'Positief blijven, Jens!', 'Deze beker is voor iedereen', 'Samen vooruit!', 'Even een kort statement…'];
+// Rob Jetten als mini-maatje: slank, kort donkerbruin haar netjes opzij, donkerblauw pak met open wit overhemd en een groen speldje
+function makeJetten() {
+  const p = makePerson({ key: 'jetten', skin: '#f0cdb4', hair: '#4a3324', hairStyle: 'kort', pants: '#1d2840', shoes: '#f2f2f2',
+    shirt: { base: '#1d2840', paint(x, side) {
+      if (side !== 'front') return;
+      x.fillStyle = '#f4f4f4'; x.beginPath(); x.moveTo(50, 0); x.lineTo(64, 40); x.lineTo(78, 0); x.fill();
+      x.fillStyle = '#e6c4ab'; x.beginPath(); x.moveTo(58, 0); x.lineTo(64, 16); x.lineTo(70, 0); x.fill(); // open kraag
+      x.fillStyle = '#2fa84f'; x.beginPath(); x.arc(84, 30, 3.5, 0, 7); x.fill(); // speldje
+    } }, face: { skin: '#f0cdb4', brow: '#3a281c' }, scale: [0.9, 1, 0.9] });
+  longSleeves(p, fabricMat('#1d2840'));
+  p.root.userData.p = p;
+  return p.root;
+}
 function makeSef() {
   const p = makePerson({ key: 'sef', skin: '#f2d6c6', hair: '#6b4a2e', hairStyle: 'normaal', shirt: { base: '#2f5f7a', paint() {} }, pants: '#2a3140', shoes: '#ececec',
     face: { skin: '#f2d6c6', brow: '#6b4a2e' } });
@@ -11449,16 +11464,16 @@ function buildPet(kind) {
   if (pet) { scene.remove(pet); pet = null; }
   petKind = kind && kind !== 'geen' ? kind : null;
   if (!petKind) return;
-  pet = petKind === 'duif' ? makeDuif() : petKind === 'sef' ? makeSef() : makeSaar();
+  pet = petKind === 'duif' ? makeDuif() : petKind === 'sef' ? makeSef() : petKind === 'jetten' ? makeJetten() : makeSaar();
   if (petKind === 'hond') pet.rotation.y = Math.PI;
-  pet.scale.setScalar(petKind === 'hond' ? 0.9 : petKind === 'sef' ? 0.42 : 1);
+  pet.scale.setScalar(petKind === 'hond' ? 0.9 : petKind === 'sef' ? 0.42 : petKind === 'jetten' ? 0.48 : 1);
   scene.add(pet);
 }
 function updatePet(dt) {
   if (!pet) return;
   const running = state === 'run' || state === 'dying';
   const side = player.lane === 2 ? -1 : 1;
-  let tx = running ? player.x + side * 0.85 : 0.9, tz = running ? (petKind === 'sef' ? 0 : -0.4) : -0.6;
+  let tx = running ? player.x + side * 0.85 : 0.9, tz = running ? (petKind === 'sef' || petKind === 'jetten' ? 0 : -0.4) : -0.6;
   if (petDash > 0) { petDash -= dt; tx = petDashX; tz = -1.5; }
   pet.position.x = damp(pet.position.x, tx, 8, dt);
   pet.position.z = damp(pet.position.z, tz, 8, dt);
@@ -11466,7 +11481,7 @@ function updatePet(dt) {
   if (petKind === 'duif') {
     pet.position.y = 1.9 + Math.sin(t * 3) * 0.12 + (running ? 0 : -1.3);
     pet.userData.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * Math.sin(t * (running ? 22 : 6)) * 0.7; });
-  } else if (petKind === 'sef') {
+  } else if (petKind === 'sef' || petKind === 'jetten') {
     // korte beentjes: hij moet hard trappelen om Jens bij te houden
     pose(pet.userData.p, running ? 'run' : 'idle', dt, running ? clamp(speed / 7, 1.2, 2.4) : 1);
   } else {
@@ -11486,7 +11501,7 @@ function updatePet(dt) {
   runBekers += n; save.bekers += n; score += 10 * n * scoreMult();
   missionEvent('bekers', n);
   petDash = 0.45; petDashX = o.x;
-  if (petKind === 'sef' && Math.random() < 0.3) bubble(pet.userData.p.head, pick(SEF_ROEP), '', 1.1);
+  if ((petKind === 'sef' || petKind === 'jetten') && Math.random() < 0.3) bubble(pet.userData.p.head, pick(petKind === 'jetten' ? JETTEN_ROEP : SEF_ROEP), '', 1.1);
   tone(petKind === 'duif' ? 1400 : 520, 0.08, 'square', 0.06); tone(petKind === 'duif' ? 1800 : 700, 0.1, 'square', 0.05, null, 0.08);
   buzz(8);
 }
