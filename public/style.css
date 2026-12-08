@@ -1530,3 +1530,5 @@ html.oudnieuw #menu.fm::before {
 .vl-meter i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, #4dd2ff, #ffd23f); }
 .vl-meter.kracht i { background: linear-gradient(90deg, #7dff6a, #ffd23f 70%, #ff3b3b); }
 .vl-meter b { position: relative; display: block; text-align: center; line-height: 28px; color: #fff; font: 20px Anton, Impact, sans-serif; text-shadow: 1px 1px 0 #000; }
+.vl-geld { align-self: center; background: rgba(15,20,35,.88); color: #ffd23f; border-radius: 12px; padding: 6px 14px; font-weight: 800; text-align: center; }
+.vl-geld small { display: block; color: #fff; opacity: .7; font-weight: 600; font-size: 11px; }

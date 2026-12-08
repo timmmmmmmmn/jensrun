@@ -15019,8 +15019,8 @@ function miniEnd(title, text) {
   const kind = mini.kind, score = Math.floor(mini.score), secs = Math.max(1, Math.round(mini.t));
   const best = save.best[kind] || 0;
   if (score > best) save.best[kind] = score;
-  const bek = Math.floor(score / 40);
-  save.bekers += bek;
+  const bek = kind === 'vliegen' ? mini.s.verdiend : Math.floor(score / 40); // My Flying Jens heeft eigen bekers
+  if (kind !== 'vliegen') save.bekers += bek;
   save.stats.games = (save.stats.games || 0) + 1;
   persist();
   buzz([60, 40, 60]);
@@ -15705,7 +15705,16 @@ const VL_UP = {
 };
 const VL_MAX = 8;
 const vlLv = (k) => save.vliegUp?.[k] || 0;
-const vlPrijs = (k) => Math.round((150 * Math.pow(1.75, vlLv(k))) / 50) * 50;
+// eigen bekers: wat je in My Flying Jens verdient is alleen daar te gebruiken, en andersom (niemand een voorsprong)
+const vlPrijsLv = (lv) => Math.round((40 * Math.pow(1.7, lv)) / 10) * 10;
+const vlPrijs = (k) => vlPrijsLv(vlLv(k));
+// de eerste versie betaalde upgrades met gewone bekers: die krijg je terug, de upgrades beginnen opnieuw
+if (!save.vlEigen) {
+  const oudPrijs = (lv) => Math.round((150 * Math.pow(1.75, lv)) / 50) * 50;
+  let terug = 0;
+  for (const lv of Object.values(save.vliegUp || {})) for (let i = 0; i < lv; i++) terug += oudPrijs(i);
+  save.bekers += terug; save.vliegUp = {}; save.vliegBekers = save.vliegBekers || 0; save.vlEigen = 1; persist();
+}
 function vlHoofd() {
   const g = new THREE.Group();
   const h = jens.head.clone(); h.position.set(0, 0, 0); h.rotation.set(0, Math.PI, 0); h.scale.setScalar(1.7); g.add(h);
@@ -15731,58 +15740,133 @@ function vlKatapult() {
   g.userData.elastiek = elastiek;
   return g;
 }
-function vlHuis(kl) {
-  const g = new THREE.Group(), h = rand(6, 11), w = rand(5, 8);
-  g.add(mesh(box(w, h, 6), M(kl), 0, h / 2, 0));
-  const raam = M('#2a3b55', { emissive: '#101820' });
-  for (let y = 1.6; y < h - 1; y += 2.4) for (let x = -w / 2 + 1; x < w / 2 - 0.6; x += 1.7) g.add(mesh(box(0.9, 1.2, 0.05), raam, x, y, 3.03));
-  const dak = mesh(coneG(w * 0.75, 2.4, 4), M('#5a3a30'), 0, h + 1.2, 0); dak.rotation.y = Math.PI / 4; g.add(dak);
-  return mergeStatic(g);
-}
-function vlBoom() {
+// ---------- de wereld van My Flying Jens: blokken van 40 m, per wijk anders, steeds voor je neergezet ----------
+const VL_BLOK = 40;
+const VL_WIJKEN = [
+  { naam: 'Nijmegen-Oost', gras: '#6f9a52', kleuren: ['#8a3b2a', '#9c4a32', '#b4805a', '#7a3426', '#c9b08a', '#6b2e22'], hoog: [7, 12] },
+  { naam: 'Waalkade', gras: '#6a9450', kleuren: ['#a8a08c', '#8a3b2a', '#c9b08a', '#d8cbb0'], hoog: [9, 15], rivier: true },
+  { naam: 'Goffertpark', gras: '#5f9a48', kleuren: ['#8a3b2a'], park: true },
+  { naam: 'Hatert', gras: '#6f8f50', kleuren: ['#c9c0a8', '#b8ad94', '#d8d0bc', '#a89c84'], hoog: [16, 30], flats: true },
+];
+const vlWijk = (z) => VL_WIJKEN[Math.max(0, Math.floor(-z / 600)) % VL_WIJKEN.length];
+const vlRaamMat = () => cached('vlRaam', () => new THREE.MeshLambertMaterial({ color: '#2a3b55', emissive: '#1a2638' }));
+function vlHuis(kl, h, w, d = 7) {
   const g = new THREE.Group();
-  g.add(mesh(cylG(0.2, 0.25, 2.4, 6), M('#6b4a2e'), 0, 1.2, 0));
-  g.add(mesh(sphG(1.4, 8, 6), M('#2f7a3a'), 0, 3.4, 0));
-  return mergeStatic(g);
+  g.add(mesh(box(w, h, d), M(kl), 0, h / 2, 0));
+  const raam = vlRaamMat(), rand_ = M('#e8e2d4');
+  for (let y = 1.8; y < h - 1; y += 2.6) for (let x = -w / 2 + 1; x < w / 2 - 0.6; x += 1.8) { g.add(mesh(box(1.0, 1.4, 0.05), raam, x, y, d / 2 + 0.03)); g.add(mesh(box(1.15, 0.12, 0.08), rand_, x, y - 0.75, d / 2 + 0.04)); }
+  return g;
 }
+function vlBlok(z0, wijk, eerste) {
+  const g = new THREE.Group();
+  const add = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; };
+  // grond: gras, een weg met strepen en stoepen
+  add(mesh(box(240, 0.1, VL_BLOK), M(wijk.gras), 0, -0.05, 0), 0, -0.05, -VL_BLOK / 2);
+  add(mesh(box(ROAD_W, 0.04, VL_BLOK), M('#4d5056'), 0, 0, 0), 0, 0.01, -VL_BLOK / 2);
+  for (let i = 0; i < 4; i++) add(mesh(box(0.15, 0.05, 4), M('#e8e8e8')), 0, 0.03, -5 - i * 10);
+  for (const sx of [-1, 1]) add(mesh(box(2.6, 0.18, VL_BLOK), M('#b9b3a8')), sx * (ROAD_W / 2 + 1.3), 0.09, -VL_BLOK / 2);
+  if (wijk.park) {
+    for (let i = 0; i < 16; i++) {
+      const x = (Math.random() < 0.5 ? -1 : 1) * rand(7, 40), z = -rand(0, VL_BLOK), s = rand(0.8, 1.6);
+      const t = new THREE.Group(); t.add(mesh(cylG(0.25, 0.3, 2.6, 6), M('#6b4a2e'), 0, 1.3, 0)); t.add(mesh(sphG(1.6, 8, 6), M(pick(['#2f7a3a', '#3b8a3e', '#28663a'])), 0, 3.8, 0)); t.add(mesh(sphG(1.1, 8, 6), M('#3f9446'), 0.7, 4.6, 0.3));
+      t.scale.setScalar(s); add(t, x, 0, z);
+    }
+    if (Math.random() < 0.5) add(mesh(cylG(6, 6, 0.06, 18), M('#4a8ab8'), 0, 0, 0), pick([-1, 1]) * 22, 0.05, -20); // vijver
+  } else {
+    // huizen aan beide kanten, dicht op elkaar, met lantaarns, auto's en bomen
+    for (const sx of [-1, 1]) {
+      if (wijk.rivier && sx > 0) {
+        add(mesh(box(60, 0.05, VL_BLOK), M('#3f6f99')), 36, -0.2, -VL_BLOK / 2); // de Waal
+        add(mesh(box(1.2, 1.1, VL_BLOK), M('#8a8478')), 6.4, 0.5, -VL_BLOK / 2); // kademuur
+        if (Math.random() < 0.6) { const boot = new THREE.Group(); boot.add(mesh(box(4, 1.4, 16), M(pick(['#1b1b1b', '#7a1f1f', '#1f3f6f'])), 0, 0.5, 0)); boot.add(mesh(box(3.4, 1.6, 4), M('#f2f2f2'), 0, 1.9, 5)); add(boot, rand(16, 40), 0, -rand(5, 35)); }
+        continue;
+      }
+      let z = 0;
+      while (z < VL_BLOK) {
+        const w = wijk.flats ? rand(12, 18) : rand(5, 8), h = rand(...wijk.hoog);
+        const huis = vlHuis(pick(wijk.kleuren), h, w, wijk.flats ? 10 : 7);
+        huis.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2;
+        add(huis, sx * (ROAD_W / 2 + (wijk.flats ? 12 : 7)), 0, -z - w / 2, huis.rotation.y);
+        if (!wijk.flats) { const dak = mesh(box(7.4, 0.5, w + 0.2), M(pick(['#4a2a22', '#3a3a3e', '#5a3a30'])), 0, 0, 0); add(dak, sx * (ROAD_W / 2 + 7), h + 0.2, -z - w / 2); }
+        z += w + (wijk.flats ? 6 : 0.2);
+      }
+      for (let i = 0; i < 2; i++) {
+        const lamp = new THREE.Group(); lamp.add(mesh(cylG(0.08, 0.1, 5, 6), M('#3a3d42'), 0, 2.5, 0)); lamp.add(mesh(box(0.9, 0.12, 0.12), M('#3a3d42'), -sx * 0.4, 5, 0)); lamp.add(mesh(box(0.5, 0.15, 0.3), M('#fff3c4', { emissive: '#8a7a40' }), -sx * 0.8, 4.92, 0));
+        add(lamp, sx * (ROAD_W / 2 + 0.4), 0, -i * 20 - 6);
+        const boom = new THREE.Group(); boom.add(mesh(cylG(0.18, 0.22, 2.2, 6), M('#6b4a2e'), 0, 1.1, 0)); boom.add(mesh(sphG(1.2, 8, 6), M('#3b8a3e'), 0, 3, 0));
+        add(boom, sx * (ROAD_W / 2 + 2), 0, -i * 20 - 14);
+        if (Math.random() < 0.6) { const c = makeCar(); add(c, sx * (ROAD_W / 2 - 1), 0, -i * 20 - rand(2, 8)); }
+      }
+    }
+  }
+  // bezienswaardigheid aan het begin van elke wijk
+  if (eerste) {
+    if (wijk.rivier) {
+      // de Waalbrug: een grote boog over je vlieglijn
+      const brug = new THREE.Group(), groen = M('#3f6f5a');
+      for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI, x = Math.cos(a) * 26, y = Math.sin(a) * 22; brug.add(mesh(box(2.2, 1.2, 1.2), groen, x, y, 0)); if (i % 2 === 0 && y > 4) brug.add(mesh(box(0.25, y - 2, 0.25), groen, x, (y + 2) / 2, 0)); }
+      brug.add(mesh(box(56, 1.2, 10), M('#8a8478'), 0, 2, 0));
+      add(brug, 0, 0, -20);
+    } else if (wijk.park) {
+      // het stadion in het park
+      const st = new THREE.Group();
+      st.add(mesh(cylG(22, 24, 12, 20, 1, true), M('#c8202b', { side: THREE.DoubleSide }), 0, 6, 0));
+      st.add(mesh(cylG(22.5, 22.5, 1.4, 20, 1, true), M('#1f7a3a', { side: THREE.DoubleSide }), 0, 12.5, 0));
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; st.add(mesh(box(0.6, 24, 0.6), M('#ccc'), Math.cos(a) * 25, 12, Math.sin(a) * 25)); st.add(mesh(box(3, 2, 0.6), M('#fff8d0', { emissive: '#aaa060' }), Math.cos(a) * 25, 24, Math.sin(a) * 25)); }
+      add(st, -45, 0, -20);
+    } else if (wijk.flats) {
+      const bord = mesh(new THREE.PlaneGeometry(14, 4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: canvasTex(256, 72, (x) => { x.fillStyle = '#ffd23f'; x.fillRect(0, 0, 256, 72); x.fillStyle = '#111'; x.font = '44px Anton, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('WELKOM IN HATERT', 128, 38, 240); }) }));
+      add(bord, 0, 12, -10);
+      for (const sx of [-1, 1]) add(mesh(box(0.4, 12, 0.4), M('#888')), sx * 7, 6, -10);
+    } else {
+      // de toren van de Stevenskerk in de verte
+      const t = new THREE.Group(), steen = M('#a89474');
+      t.add(mesh(box(8, 30, 8), steen, 0, 15, 0)); t.add(mesh(box(6, 8, 6), steen, 0, 34, 0)); t.add(mesh(coneG(3.6, 10, 8), M('#3f6f5a'), 0, 43, 0)); t.add(mesh(sphG(0.8, 6, 4), M('#ffd23f'), 0, 48.5, 0));
+      add(t, pick([-1, 1]) * 34, 0, -20);
+    }
+  }
+  g.position.z = z0;
+  const m = mergeStatic(g);
+  m.traverse((o) => { o.layers?.set(0); });
+  return m;
+}
+const vlWolkMat = () => cached('vlWolk', () => new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#9aa4b0', transparent: true, opacity: 0.85 }));
 const VL_DINGEN = {
-  beker: { r: 1.2, make: () => { const c = makeCup(0.7, bekerMat, 'high'); return c; } },
-  ballon: { r: 1.5, make: () => { const g = new THREE.Group(); g.add(mesh(sphG(0.9, 10, 8), M(pick(['#c8202b', '#ffd23f', '#2667c9', '#1f7a3a'])), 0, 0, 0)); g.add(mesh(box(0.02, 1.4, 0.02), M('#ddd'), 0, -1.6, 0)); return g; } },
-  duif: { r: 1.1, make: () => { const d = makeDuif(); d.scale.setScalar(1.6); return d; } },
-  trampoline: { r: 2.4, grond: true, make: () => { const g = new THREE.Group(); g.add(mesh(cylG(2.2, 2.2, 0.15, 14), M('#1b1b1b'), 0, 0.7, 0)); g.add(mesh(torG(2.2, 0.15, 6, 18).rotateX(Math.PI / 2), M('#2667c9'), 0, 0.75, 0)); for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; g.add(mesh(box(0.12, 0.7, 0.12), M('#888'), Math.cos(a) * 2, 0.35, Math.sin(a) * 2)); } return g; } },
-  kliko: { r: 1.0, grond: true, make: () => { const g = new THREE.Group(); g.add(mesh(box(0.9, 1.2, 0.9), M('#2f6b3a'), 0, 0.6, 0)); g.add(mesh(box(0.95, 0.12, 0.95), M('#24552d'), 0, 1.26, 0)); return g; } },
+  beker: { r: 1.3, make: () => makeCup(0.7, bekerMat, 'high') },
+  ring: { r: 2.2, make: () => { const g = new THREE.Group(); g.add(mesh(torG(2.0, 0.22, 6, 20), new THREE.MeshBasicMaterial({ color: '#ffd23f' }))); g.add(mesh(torG(1.7, 0.08, 4, 20), new THREE.MeshBasicMaterial({ color: '#ffffff' }))); return g; } },
+  ballon: { r: 1.6, make: () => { const g = new THREE.Group(); g.add(mesh(sphG(1.0, 10, 8), M(pick(['#c8202b', '#ffd23f', '#2667c9', '#1f7a3a', '#ff7ae0'])), 0, 0, 0)); g.add(mesh(box(0.02, 1.4, 0.02), M('#ddd'), 0, -1.7, 0)); return g; } },
+  duiven: { r: 2.0, make: () => { const g = new THREE.Group(); for (let i = 0; i < 5; i++) { const d = makeDuif(); d.scale.setScalar(1.5); d.position.set(rand(-1.5, 1.5), rand(-1, 1), rand(-1, 1)); d.rotation.y = Math.PI; g.add(d); } return g; } },
+  drone: { r: 1.5, make: () => { const g = new THREE.Group(); g.add(mesh(box(0.8, 0.2, 0.8), M('#e2001a'))); for (const [x, z] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) g.add(mesh(cylG(0.35, 0.35, 0.03, 10), M('#c9ccd1'), x, 0.15, z)); return g; } },
+  trampoline: { r: 2.6, grond: true, make: () => { const g = new THREE.Group(); g.add(mesh(cylG(2.3, 2.3, 0.15, 14), M('#1b1b1b'), 0, 0.7, 0)); g.add(mesh(torG(2.3, 0.18, 6, 18).rotateX(Math.PI / 2), M('#2667c9'), 0, 0.75, 0)); for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; g.add(mesh(box(0.12, 0.7, 0.12), M('#888'), Math.cos(a) * 2.1, 0.35, Math.sin(a) * 2.1)); } return g; } },
+  kliko: { r: 1.1, grond: true, make: () => { const g = new THREE.Group(); g.add(mesh(box(0.9, 1.2, 0.9), M('#2f6b3a'), 0, 0.6, 0)); g.add(mesh(box(0.95, 0.12, 0.95), M('#24552d'), 0, 1.26, 0)); return g; } },
+  luchtballon: { r: 4.0, make: () => { const g = new THREE.Group(); const b = mesh(sphG(3.4, 12, 10), M(pick(['#ff7a1a', '#c8202b', '#1f7a3a', '#ffd23f', '#6a2bb0'])), 0, 3, 0); b.scale.y = 1.2; g.add(b); g.add(mesh(box(1.4, 1.0, 1.4), M('#8a6a44'), 0, -2.2, 0)); return g; } },
 };
 MINI.vliegen = {
   start() {
-    const sc = mini.scene = miniWorld('#8ec5ef', 60, 220);
-    const st = mini.s = { fase: 'winkel', t: 0, hoek: 0.6, kracht: 0.5, pos: new THREE.Vector3(0, 2.4, 0), v: new THREE.Vector3(), dist: 0, bekers: 0, nitroT: 0, nitroKlaar: true, stuiters: 0,
-      dingen: [], volgende: 25, decor: [], bordjes: [], rol: false };
-    // grond: gras met een weg erdoor, schuift met de camera mee
-    const grasT = canvasTex(64, 64, (x) => { x.fillStyle = '#6f9a52'; x.fillRect(0, 0, 64, 64); for (let i = 0; i < 300; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.12)'; x.fillRect(Math.random() * 64, Math.random() * 64, 2, 3); } });
-    grasT.wrapS = grasT.wrapT = THREE.RepeatWrapping; grasT.repeat.set(30, 60);
-    st.gras = mesh(new THREE.PlaneGeometry(300, 600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: grasT }), 0, 0, 0); sc.add(st.gras);
-    const wegT = roadTex.clone(); wegT.needsUpdate = true; wegT.wrapS = wegT.wrapT = THREE.RepeatWrapping; wegT.repeat.set(1, 600 / ROAD_TILE);
-    st.weg = mesh(new THREE.PlaneGeometry(ROAD_W, 600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: wegT }), 0, 0.02, 0); sc.add(st.weg);
-    // huizen en bomen langs de weg (worden steeds weer vooraan neergezet)
-    const kleuren = ['#8a3b2a', '#9c4a32', '#b4805a', '#7a3426', '#c9b08a'];
-    for (let i = 0; i < 26; i++) {
-      for (const sx of [-1, 1]) {
-        const boom = i % 3 === 2, d = boom ? vlBoom() : vlHuis(pick(kleuren));
-        d.position.set(sx * (ROAD_W / 2 + (boom ? 3 : 9)), 0, -i * 14);
-        if (sx > 0) d.rotation.y = Math.PI; sc.add(d); st.decor.push(d);
-      }
-    }
+    const sc = mini.scene = miniWorld('#8ec5ef', 70, 240);
+    const st = mini.s = { fase: 'winkel', t: 0, hoek: 0.6, kracht: 0.5, pos: new THREE.Vector3(0, 2.4, 0), v: new THREE.Vector3(), dist: 0, bekers: 0, nitro: 0, stuiters: 0,
+      dingen: [], volgende: 30, blokken: [], blokZ: 20, wolken: [], rol: false, wijk: null };
+    // eindeloos gras tot aan de horizon (reist met de camera mee)
+    st.grond = mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), M('#6a9450'), 0, -0.12, 0); sc.add(st.grond);
+    for (let i = 0; i < 7; i++) this.nieuwBlok();
+    // wolken om doorheen te vliegen
+    for (let i = 0; i < 14; i++) { const w = new THREE.Group(); for (let k = 0; k < 4; k++) w.add(mesh(sphG(rand(2.5, 4.5), 8, 6), vlWolkMat(), rand(-4, 4), rand(-1, 1), rand(-2, 2))); w.position.set(rand(-40, 40), rand(22, 40), -rand(0, 240)); sc.add(w); st.wolken.push(w); }
     st.kat = vlKatapult(); sc.add(st.kat);
     st.hoofd = vlHoofd(); st.hoofd.position.copy(st.pos); sc.add(st.hoofd);
-    // record-vlag
     const rec = save.vliegRecord || 0;
     if (rec > 20) {
-      const vlag = new THREE.Group(); vlag.add(mesh(box(0.12, 5, 0.12), M('#ddd'), 0, 2.5, 0));
-      vlag.add(mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: canvasTex(128, 64, (x) => { x.fillStyle = '#ffd23f'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#111'; x.font = '26px Anton, Impact, sans-serif'; x.textAlign = 'center'; x.fillText('RECORD', 64, 30); x.font = '20px Anton, Impact, sans-serif'; x.fillText(Math.floor(rec) + ' m', 64, 56); }) }), 1.25, 4.3, 0));
+      const vlag = new THREE.Group(); vlag.add(mesh(box(0.12, 6, 0.12), M('#ddd'), 0, 3, 0));
+      vlag.add(mesh(new THREE.PlaneGeometry(2.8, 1.4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: canvasTex(128, 64, (x) => { x.fillStyle = '#ffd23f'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#111'; x.font = '26px Anton, Impact, sans-serif'; x.textAlign = 'center'; x.fillText('RECORD', 64, 30); x.font = '20px Anton, Impact, sans-serif'; x.fillText(Math.floor(rec) + ' m', 64, 56); }) }), 1.45, 5.2, 0));
       vlag.position.set(ROAD_W / 2 - 0.5, 0, -rec); sc.add(vlag);
     }
     this.winkel();
     this.hud();
+  },
+  nieuwBlok() {
+    const st = mini.s, z = st.blokZ, wijk = vlWijk(z - 1), eerste = wijk !== st.laatsteWijk;
+    st.laatsteWijk = wijk;
+    const b = vlBlok(z, wijk, eerste); mini.scene.add(b); st.blokken.push(b);
+    st.blokZ -= VL_BLOK;
   },
   // upgrades kopen, dan pas lanceren
   winkel() {
@@ -15792,15 +15876,15 @@ MINI.vliegen = {
     el.className = 'mini-ctl vl-winkel';
     el.innerHTML = `<div class="vl-ups">${Object.entries(VL_UP).map(([k, u]) => {
       const lv = vlLv(k), max = lv >= VL_MAX, p = vlPrijs(k);
-      return `<button class="vl-up ${max ? 'max' : save.bekers < p ? 'cant' : ''}" data-up="${k}"><i>${u.icon}</i><b>${u.name}</b><span class="vl-lv">${'■'.repeat(lv)}${'□'.repeat(VL_MAX - lv)}</span><small>${u.text}</small><em>${max ? 'MAX' : '🏆 ' + p.toLocaleString('nl-NL')}</em></button>`;
-    }).join('')}</div><button class="vl-go" data-go="1">🎯 NAAR DE KATAPULT</button>`;
+      return `<button class="vl-up ${max ? 'max' : (save.vliegBekers || 0) < p ? 'cant' : ''}" data-up="${k}"><i>${u.icon}</i><b>${u.name}</b><span class="vl-lv">${'■'.repeat(lv)}${'□'.repeat(VL_MAX - lv)}</span><small>${u.text}</small><em>${max ? 'MAX' : '🏆 ' + p.toLocaleString('nl-NL')}</em></button>`;
+    }).join('')}</div><div class="vl-geld">🏆 ${(save.vliegBekers || 0).toLocaleString('nl-NL')} vliegbekers <small>alleen te gebruiken in My Flying Jens</small></div><button class="vl-go" data-go="1">🎯 NAAR DE KATAPULT</button>`;
     el.onclick = (e) => {
       const b = e.target.closest('[data-up]');
       if (b) {
         const k = b.dataset.up, p = vlPrijs(k);
         if (vlLv(k) >= VL_MAX) return;
-        if (save.bekers < p) { tone(180, 0.15, 'square', 0.06); miniMsg(`Nog ${(p - save.bekers).toLocaleString('nl-NL')} bekers nodig`, 1.2); return; }
-        save.bekers -= p; save.vliegUp = { ...save.vliegUp, [k]: vlLv(k) + 1 }; persist();
+        if ((save.vliegBekers || 0) < p) { tone(180, 0.15, 'square', 0.06); miniMsg(`Nog ${(p - (save.vliegBekers || 0)).toLocaleString('nl-NL')} vliegbekers nodig`, 1.2); return; }
+        save.vliegBekers -= p; save.vliegUp = { ...save.vliegUp, [k]: vlLv(k) + 1 }; persist();
         recordStat('vliegUps', 1);
         sfx.power(); st.hoofd.userData.nitro.visible = vlLv('nitro') > 0;
         this.winkel(); this.hud();
@@ -15820,58 +15904,61 @@ MINI.vliegen = {
     if (st.fase === 'hoek') { st.fase = 'kracht'; st.t = 0; tone(660, 0.06, 'square', 0.05); $('#miniCtl').innerHTML = '<div class="vl-meter kracht"><i></i><b>KRACHT</b></div>'; return; }
     if (st.fase === 'kracht') this.lanceer();
   },
-  key(k) { if (k === ' ' || k === 'Enter' || k === 'ArrowUp') { if (mini.s.fase === 'winkel') this.mik(); else this.tik(); } },
-  down() { if (mini.s.fase === 'hoek' || mini.s.fase === 'kracht') this.tik(); },
+  key(k) { if (mini.s.fase === 'vlucht') return; if (k === ' ' || k === 'Enter' || k === 'ArrowUp') { if (mini.s.fase === 'winkel') this.mik(); else this.tik(); } },
+  down(p) { p.st0 = null; if (mini.s.fase === 'hoek' || mini.s.fase === 'kracht') { p.tik = true; this.tik(); } },
   lanceer() {
     const st = mini.s;
     const v0 = 34 * (1 + 0.14 * vlLv('katapult')) * (0.45 + 0.55 * st.kracht);
     st.v.set(0, Math.sin(st.hoek) * v0, -Math.cos(st.hoek) * v0);
-    st.fase = 'vlucht'; st.t = 0; st.nitroT = vlLv('nitro') * 0.7;
-    $('#miniCtl').innerHTML = '';
+    st.fase = 'vlucht'; st.t = 0;
+    st.nitro = 0.6 + vlLv('nitro') * 0.7;
+    miniButtons('<button class="mini-btn left" data-hold="ArrowLeft">◀</button><button class="mini-btn" data-hold="ArrowDown">▼</button><button class="mini-btn jump" data-hold="n">🚀</button><button class="mini-btn" data-hold="ArrowUp">▲</button><button class="mini-btn right" data-hold="ArrowRight">▶</button>');
+    miniMsg('🪽 STUUR!<small>◀ ▶ opzij · ▲ omhoog zweven · ▼ duiken · 🚀 of N = nitro</small>', 2.4);
     sfx.power(); noise(0.15, 0.3, 0.1); buzz(40);
     st.kat.userData.elastiek.visible = false;
     if (st.kracht > 0.95) { miniMsg('💥 PERFECTE KRACHT!', 1.2); }
   },
   spawnTot(z) {
     const st = mini.s;
-    while (st.volgende < -z + 160) {
-      const d = st.volgende;
-      const r = Math.random();
-      const type = r < 0.5 ? 'beker' : r < 0.64 ? 'ballon' : r < 0.76 ? 'duif' : r < 0.9 ? 'trampoline' : 'kliko';
-      const def = VL_DINGEN[type], m = def.make();
-      const y = def.grond ? 0 : type === 'beker' ? rand(1.2, 16) : rand(3, 18);
+    while (st.volgende < -z + 180) {
+      const d = st.volgende, r = Math.random();
+      const type = r < 0.45 ? 'beker' : r < 0.5 ? 'ring' : r < 0.6 ? 'ballon' : r < 0.7 ? 'duiven' : r < 0.78 ? 'drone' : r < 0.88 ? 'trampoline' : r < 0.94 ? 'kliko' : 'luchtballon';
+      const def = VL_DINGEN[type], x = type === 'luchtballon' ? rand(-14, 14) : rand(-4.5, 4.5);
+      const y = def.grond ? 0 : type === 'luchtballon' ? rand(14, 32) : rand(2, 16);
       if (type === 'beker') {
-        // een boogje bekers
-        for (let i = 0; i < 5; i++) { const c = def.make(); c.position.set(rand(-1, 1), y + Math.sin((i / 4) * Math.PI) * 1.5, -(d + i * 2)); mini.scene.add(c); st.dingen.push({ type, m: c, r: def.r }); }
-      } else { m.position.set(def.grond ? 0 : rand(-1.5, 1.5), y, -d); mini.scene.add(m); st.dingen.push({ type, m, r: def.r }); }
-      st.volgende += rand(9, 18) * (1 + d / 2000);
+        // slingertje bekers: daar moet je naartoe sturen
+        const dx = rand(-0.5, 0.5), dy = rand(-0.4, 0.4);
+        for (let i = 0; i < 7; i++) { const c = def.make(); c.position.set(clamp(x + dx * i, -9, 9), Math.max(1.2, y + dy * i), -(d + i * 2.2)); mini.scene.add(c); st.dingen.push({ type, m: c, r: def.r }); }
+      } else {
+        const m = def.make(); m.position.set(def.grond ? clamp(x, -5, 5) : x, y, -d); mini.scene.add(m); st.dingen.push({ type, m, r: def.r, x0: m.position.x });
+      }
+      st.volgende += rand(7, 14);
     }
   },
   hud() {
     const st = mini.s;
-    $('#miniInfo').innerHTML = `<span>${Math.floor(st.dist)} m ver</span><span>${Math.max(0, Math.floor(st.pos.y))} m hoog</span><span>🏆 ${st.bekers}</span><span>Record ${Math.floor(save.vliegRecord || 0)} m</span>`;
+    $('#miniInfo').innerHTML = `<span>${Math.floor(st.dist)} m ver</span><span>${Math.max(0, Math.floor(st.pos.y))} m hoog</span><span>🏆 ${st.bekers}</span>${st.fase === 'vlucht' && vlLv('nitro') >= 0 ? `<span>🚀 ${Math.max(0, st.nitro).toFixed(1)} s</span>` : ''}<span>Record ${Math.floor(save.vliegRecord || 0)} m</span>`;
   },
   update(dt) {
     const st = mini.s, c = mini.cam, h = st.hoofd, u = h.userData;
     st.t += dt;
-    const flap = st.fase === 'vlucht' ? 10 + Math.min(18, st.v.length() * 0.4) : 4;
+    const flap = st.fase === 'vlucht' ? 10 + Math.min(18, st.v.length() * 0.4) + (mini.keys.ArrowUp ? 10 : 0) : 4;
     for (const o of u.oren) o.rotation.z = Math.sin(now() * flap) * (st.fase === 'vlucht' ? 0.7 : 0.25) + 0.25;
+    for (const w of st.wolken) if (w.position.z > st.pos.z + 30) { w.position.z -= 270; w.position.x = rand(-40, 40); }
     if (st.fase === 'hoek') {
-      st.hoek = 0.25 + (0.5 + 0.5 * Math.sin(st.t * 2.6)) * 0.95; // tussen ~15 en ~70 graden
+      st.hoek = 0.25 + (0.5 + 0.5 * Math.sin(st.t * 2.6)) * 0.95;
       $('#miniCtl .vl-meter i')?.style.setProperty('--p', ((st.hoek - 0.25) / 0.95).toFixed(3));
     } else if (st.fase === 'kracht') {
       st.kracht = 0.5 - 0.5 * Math.cos(st.t * 4.2);
       $('#miniCtl .vl-meter i')?.style.setProperty('--p', st.kracht.toFixed(3));
     }
     if (st.fase === 'hoek' || st.fase === 'kracht' || st.fase === 'winkel') {
-      // hoofd in het elastiek, trekt naar achteren met de kracht
       const trek = st.fase === 'kracht' ? st.kracht : 0.3;
       st.pos.set(0, 2.35 - Math.sin(st.hoek) * trek * 0.6, 0.4 + Math.cos(st.hoek) * trek * 1.2);
       h.position.copy(st.pos); h.rotation.set(-st.hoek * 0.6, 0, 0);
       st.kat.userData.elastiek.children.forEach((e) => { e.scale.z = 0.6 + trek; e.position.z = 0.25 + trek * 0.6; });
       c.position.set(3.2, 3.6, 6.5); c.lookAt(0, 2.6 + st.hoek * 2, -8);
       if (st.fase !== 'winkel') {
-        // mikpijl: stippellijn van de baan
         st.pijl ||= (() => { const g = new THREE.Group(); for (let i = 0; i < 12; i++) g.add(mesh(sphG(0.08, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' }))); mini.scene.add(g); return g; })();
         const v0 = 34 * (1 + 0.14 * vlLv('katapult')) * (0.45 + 0.55 * (st.fase === 'kracht' ? st.kracht : 0.7));
         st.pijl.children.forEach((b, i) => { const tt = i * 0.12; b.position.set(0, st.pos.y + Math.sin(st.hoek) * v0 * tt - 4.9 * tt * tt, st.pos.z - Math.cos(st.hoek) * v0 * tt); });
@@ -15880,66 +15967,87 @@ MINI.vliegen = {
     }
     if (st.pijl) { mini.scene.remove(st.pijl); st.pijl = null; }
     if (st.fase === 'vlucht') {
-      const g = 9.8 * (1 - 0.07 * vlLv('oren')), drag = 0.02 * (1 - 0.06 * vlLv('oren'));
-      // nitro: duwt na het hoogste punt nog even door
-      if (st.v.y < 0 && st.nitroT > 0 && !st.rol) {
-        st.nitroT -= dt; u.vlam.visible = true; u.vlam.scale.setScalar(0.8 + Math.random() * 0.5);
-        st.v.z -= 16 * dt; st.v.y += 11 * dt;
-        if (!st.nitroAan) { st.nitroAan = true; miniMsg('🚀 NITRO!', 1); tone(220, 0.4, 'sawtooth', 0.05); }
-        if (Math.random() < 0.5) this.vonk(h.position, '#ffb02e');
-      } else u.vlam.visible = false;
-      if (!st.rol) { st.v.y -= g * dt; st.v.multiplyScalar(1 - drag * dt); }
+      // besturing: toetsen, knoppen of slepen over het scherm
+      let sx = (mini.keys.ArrowRight || mini.keys.d ? 1 : 0) - (mini.keys.ArrowLeft || mini.keys.a ? 1 : 0);
+      let sy = (mini.keys.ArrowUp || mini.keys.w ? 1 : 0) - (mini.keys.ArrowDown || mini.keys.s ? 1 : 0);
+      if (mini.ptr && !mini.ptr.tik) { sx ||= clamp((mini.ptr.x - mini.ptr.x0) / (innerWidth * 0.12), -1, 1); sy ||= clamp((mini.ptr.y0 - mini.ptr.y) / (innerHeight * 0.12), -1, 1); }
+      const g = 9.8 * (1 - 0.07 * vlLv('oren')), drag = 0.02 * (1 - 0.06 * vlLv('oren')), snel = -st.v.z;
+      if (!st.rol) {
+        st.v.x = damp(st.v.x, sx * (8 + snel * 0.15), 3, dt);
+        if (sy > 0 && snel > 6) { st.v.y += (6 + vlLv('oren') * 0.8) * sy * dt; st.v.z *= 1 - 0.12 * sy * dt; } // zweven kost vaart
+        if (sy < 0) { st.v.y += 9 * sy * dt; st.v.z += 5 * sy * dt; }                                           // duiken geeft vaart
+        const nitroAan = (mini.keys.n || mini.keys[' '] || mini.keys.Shift) && st.nitro > 0;
+        if (nitroAan) {
+          st.nitro -= dt; u.vlam.visible = true; u.nitro.visible = true; u.vlam.scale.setScalar(0.8 + Math.random() * 0.5);
+          st.v.z -= 18 * dt; st.v.y += 6 * dt;
+          if (Math.random() < 0.6) this.vonk(h.position, '#ffb02e');
+          if (!st.nitroGeluid) { st.nitroGeluid = true; tone(220, 0.3, 'sawtooth', 0.05); }
+        } else { u.vlam.visible = false; st.nitroGeluid = false; }
+        st.v.y -= g * dt; st.v.multiplyScalar(1 - drag * dt);
+      }
+      if (st.pos.y > 45 && st.v.y > 0) st.v.y *= 1 - 2 * dt; // te hoog: de lucht wordt dun
       st.pos.addScaledVector(st.v, dt);
+      st.pos.x = clamp(st.pos.x, -14, 14);
+      // tegen de gevels: laag vliegen kan alleen boven de straat
+      const gevel = ROAD_W / 2 + 2.4, dakH = vlWijk(st.pos.z).park ? 0 : vlWijk(st.pos.z).flats ? 28 : 11;
+      if (Math.abs(st.pos.x) > gevel && st.pos.y < dakH && !(vlWijk(st.pos.z).rivier && st.pos.x > 0)) {
+        st.pos.x = Math.sign(st.pos.x) * gevel; st.v.x = -st.v.x * 0.3; st.v.z *= 0.85;
+        if (!st.gevelT || st.t - st.gevelT > 0.6) { st.gevelT = st.t; noise(0.12, 0.35, 0.1); buzz(25); miniMsg('🧱 BAM, tegen de gevel!', 0.8); }
+      }
       if (st.pos.y <= 0.45) {
         st.pos.y = 0.45;
         const vy = -st.v.y;
         if (vy > 3 && !st.rol) {
-          // stuiteren: hoe beter de upgrade, hoe meer vaart je houdt
           st.v.y = vy * (0.45 + 0.05 * vlLv('stuiter'));
           st.v.z *= 0.8 + 0.02 * vlLv('stuiter');
           st.stuiters++;
           noise(0.08, 0.2, 0.08); buzz(20);
           for (let i = 0; i < 6; i++) this.vonk(h.position, '#6f9a52');
-        } else { st.rol = true; st.v.y = 0; st.v.z *= 1 - 1.6 * dt; if (st.v.z > -0.4 || st.t > 120) this.klaar(); }
+        } else { st.rol = true; st.v.y = 0; st.v.x *= 0.9; if (st.v.z > -0.4 || st.t > 150) this.klaar(); }
       }
-      if (st.rol) st.v.z *= 1 - 1.2 * dt;
+      if (st.rol) st.v.z *= 1 - 1.4 * dt;
       st.dist = -st.pos.z;
       h.position.copy(st.pos);
-      h.rotation.x = st.rol ? h.rotation.x + st.v.z * dt * 1.5 : damp(h.rotation.x, Math.atan2(st.v.y, -st.v.z) * 0.6, 6, dt);
+      h.rotation.x = st.rol ? h.rotation.x + st.v.z * dt * 1.5 : damp(h.rotation.x, Math.atan2(st.v.y, Math.max(1, snel)) * 0.6, 6, dt);
+      h.rotation.z = damp(h.rotation.z, -st.v.x * 0.05, 6, dt);
       this.spawnTot(st.pos.z);
-      // dingen in de lucht en op de grond
+      while (st.blokZ > st.pos.z - 240) this.nieuwBlok();
+      while (st.blokken.length && st.blokken[0].position.z > st.pos.z + 60) { const b = st.blokken.shift(); mini.scene.remove(b); freeObject(b); }
+      const wijk = vlWijk(st.pos.z);
+      if (wijk !== st.wijk) { if (st.wijk) miniMsg(`📍 ${wijk.naam}`, 1.6); st.wijk = wijk; }
       const mag = 1 + vlLv('magneet') * 0.6;
       for (const d of st.dingen) {
         if (d.weg) continue;
         const dz = d.m.position.z - st.pos.z;
-        if (dz > 8) { mini.scene.remove(d.m); d.weg = true; continue; }
-        if (Math.abs(dz) > 6) continue;
+        if (dz > 10) { mini.scene.remove(d.m); d.weg = true; continue; }
+        if (d.type === 'drone') { d.m.position.x = d.x0 + Math.sin(now() * 1.5 + d.x0) * 3; d.m.children.slice(1).forEach((r) => { r.rotation.y += dt * 30; }); }
+        if (d.type === 'duiven') d.m.position.x += dt * 2;
+        if (Math.abs(dz) > 8) continue;
         const dx = d.m.position.x - st.pos.x, dy = d.m.position.y + (d.type === 'trampoline' ? 0.7 : 0) - st.pos.y;
         const afst = Math.hypot(dx, dy, dz);
         if (d.type === 'beker' && afst < d.r * mag) {
           if (afst > d.r) { d.m.position.lerp(st.pos, 0.25); continue; }
-          d.weg = true; mini.scene.remove(d.m); st.bekers++; save.bekers++; fxDing();
+          d.weg = true; mini.scene.remove(d.m); st.bekers++; fxDing();
           continue;
         }
         if (afst > d.r) continue;
         d.weg = true;
-        if (d.type === 'ballon') { mini.scene.remove(d.m); st.v.y = Math.max(st.v.y, 0) + 9; st.v.z -= 3; sfx.power(); miniMsg('🎈 BALLON: OMHOOG!', 0.9); for (let i = 0; i < 10; i++) this.vonk(d.m.position, '#ffffff'); }
-        else if (d.type === 'duif') { d.m.position.y -= 50; st.v.multiplyScalar(0.7); st.v.y = Math.min(st.v.y, -2); noise(0.1, 0.3, 0.1); miniMsg('🐦 Duif in je gezicht', 0.9); }
-        else if (d.type === 'trampoline') { st.rol = false; st.v.y = Math.max(14, Math.abs(st.v.y) * 1.2); st.v.z -= 4; tone(300, 0.2, 'sine', 0.08); tone(500, 0.2, 'sine', 0.06, null, 0.1); miniMsg('🤸 BOING!', 0.9); }
+        if (d.type === 'ring') { st.v.z -= 8; st.v.y += 2; st.bekers += 5; d.m.visible = false; sfx.power(); miniMsg('💫 DOOR DE RING! +5', 0.9); for (let i = 0; i < 12; i++) this.vonk(d.m.position, '#ffd23f'); }
+        else if (d.type === 'ballon') { mini.scene.remove(d.m); st.v.y = Math.max(st.v.y, 0) + 9; st.v.z -= 3; sfx.power(); miniMsg('🎈 BALLON: OMHOOG!', 0.9); for (let i = 0; i < 10; i++) this.vonk(d.m.position, '#ffffff'); }
+        else if (d.type === 'duiven') { d.m.visible = false; st.v.multiplyScalar(0.7); st.v.y = Math.min(st.v.y, -2); noise(0.1, 0.3, 0.1); miniMsg('🐦 Duiven in je gezicht', 0.9); }
+        else if (d.type === 'drone') { d.m.visible = false; st.v.multiplyScalar(0.6); noise(0.15, 0.4, 0.1); miniMsg('💥 Drone geraakt', 0.9); }
+        else if (d.type === 'luchtballon') { st.v.y = Math.abs(st.v.y) * 0.5 + 6; st.v.z *= 0.85; tone(200, 0.2, 'sine', 0.08); miniMsg('🎈 Op de luchtballon gestuiterd!', 1); }
+        else if (d.type === 'trampoline') { st.rol = false; st.v.y = Math.max(15, Math.abs(st.v.y) * 1.2); st.v.z -= 4; tone(300, 0.2, 'sine', 0.08); tone(500, 0.2, 'sine', 0.06, null, 0.1); miniMsg('🤸 BOING!', 0.9); }
         else if (d.type === 'kliko') { st.v.z *= 0.35; st.v.y = Math.abs(st.v.y) * 0.4 + 2; st.rol = false; noise(0.15, 0.4, 0.12); miniMsg('🗑️ BAM! Kliko', 0.9); }
       }
       if (st.dingen.length > 300) st.dingen = st.dingen.filter((d) => !d.weg);
-      // afstandsbordjes elke 100 m
       const borden = Math.floor(st.dist / 100);
-      if (borden > (st.bord || 0)) { st.bord = borden; if (borden * 100 > 0) { popWorld(`${borden * 100} m`, _pv.set(0, st.pos.y + 1.5, st.pos.z - 2), c, 'good'); } }
+      if (borden > (st.bord || 0)) { st.bord = borden; popWorld(`${borden * 100} m`, _pv.set(st.pos.x, st.pos.y + 1.5, st.pos.z - 2), c, 'good'); }
       mini.score = Math.floor(st.dist) + st.bekers * 10;
       if ((st.hudT = (st.hudT || 0) - dt) <= 0) { st.hudT = 0.1; this.hud(); }
     }
-    // decor verschuift mee
-    for (const d of st.decor) if (d.position.z > st.pos.z + 30) d.position.z -= 26 * 14;
-    st.gras.position.z = st.weg.position.z = Math.floor(st.pos.z / 40) * 40 - 200; // in stappen van hele tegels
-    // camera: achter en boven het hoofd
-    const tp = _pv.set(st.pos.x, st.pos.y + 2.6 + Math.min(4, st.pos.y * 0.1), st.pos.z + 7.5);
+    st.grond.position.set(c.position.x, -0.12, c.position.z);
+    const tp = _pv.set(st.pos.x * 0.7, st.pos.y + 2.6 + Math.min(4, st.pos.y * 0.1), st.pos.z + 7.5);
     c.position.lerp(tp, Math.min(1, dt * 5));
     c.lookAt(st.pos.x, st.pos.y + 0.6, st.pos.z - 10);
   },
@@ -15952,12 +16060,15 @@ MINI.vliegen = {
     const st = mini.s;
     if (st.fase === 'klaar') return;
     st.fase = 'klaar';
+    $('#miniCtl').innerHTML = '';
     const m = Math.floor(st.dist), rec = m > (save.vliegRecord || 0);
     if (rec) save.vliegRecord = m;
+    st.verdiend = st.bekers + Math.floor(m / 20); // gepakte bekers plus een beetje voor de afstand
+    save.vliegBekers = (save.vliegBekers || 0) + st.verdiend;
     recordStat('vliegMax', 0, m);
     persist();
     this.hud();
-    miniEnd(rec ? 'NIEUW RECORD!' : 'Geland!', `Jens z'n hoofd vloog ${m.toLocaleString('nl-NL')} meter en pakte ${st.bekers} bekers.`);
+    miniEnd(rec ? 'NIEUW RECORD!' : 'Geland!', `Jens z'n hoofd vloog ${m.toLocaleString('nl-NL')} meter. +${st.verdiend} vliegbekers voor je upgrades.`);
   },
 };
 MINI.vuurwerk = {
