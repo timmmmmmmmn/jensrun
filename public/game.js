@@ -5184,7 +5184,7 @@ const MIJL_TEKST = ['Lekker bezig, Jens', 'Hij is niet te houden', 'Nijmegen-Oos
 function updateRun(dt) {
   earlyHooks(dt);
   updateHart(dt);
-  if (!renHype) { renHype = true; if (!curLevel) { hype('REN, JENS!'); fxFlash('#ffffff', 0.25); } }
+  if (!renHype) { renHype = true; if (!curLevel) { hype(SEIZOEN === 'kerst' ? 'HO HO HO, REN JENS!' : SEIZOEN === 'oudnieuw' ? 'KNALLEN, JENS!' : 'REN, JENS!'); fxFlash('#ffffff', 0.25); } }
   introT += dt;
   runTime += dt;
   regieTick(dt);
@@ -12003,6 +12003,42 @@ function nextNewsIntro() {
   save.newsBag = bag; save.newsLast = i; persist();
   return i;
 }
+// kerst / oud en nieuw over het hele nieuwsfilmpje: sneeuw, kerstlampjes, een muts op het logo en een eigen editie-badge
+const kerstLampjesImg = new Image(); kerstLampjesImg.src = 'img/kerstlampjes.svg';
+function newsSeizoen(c, t, type) {
+  const W = NEWS_W, H = NEWS_H, kerst = SEIZOEN === 'kerst';
+  c.save();
+  if (kerst) {
+    // sneeuw: vaste vlokken die met de tijd naar beneden dwarrelen
+    c.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 70; i++) {
+      const sx = (i * 137.5) % W, sp = 40 + (i % 7) * 12, y = (i * 53 + t * sp) % (H + 20) - 10, x = sx + Math.sin(t * 1.3 + i) * 10;
+      c.beginPath(); c.arc(x, y, 1.2 + (i % 3), 0, 7); c.fill();
+    }
+    if (kerstLampjesImg.complete && kerstLampjesImg.naturalWidth) {
+      const lh = H * 0.12, lw = lh * 5, aan = Math.floor(t * 2.5) % 2;
+      c.globalAlpha = aan ? 1 : 0.75;
+      for (let x = 0; x < W; x += lw) c.drawImage(kerstLampjesImg, x, -lh * 0.15, lw, lh);
+      c.globalAlpha = 1;
+    }
+  } else {
+    // oud en nieuw: steeds weer vuurwerk in de hoeken
+    for (let k = 0; k < 3; k++) {
+      const p = (t * 0.7 + k * 0.33) % 1, cx = [0.15, 0.85, 0.5][k] * W, cy = [0.22, 0.18, 0.12][k] * H, r = p * H * 0.2;
+      c.strokeStyle = ['#ffd23f', '#ff3b3b', '#4dd2ff'][k]; c.globalAlpha = 1 - p; c.lineWidth = 3;
+      for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; c.beginPath(); c.moveTo(cx + Math.cos(a) * r * 0.6, cy + Math.sin(a) * r * 0.6); c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); c.stroke(); }
+    }
+    c.globalAlpha = 1;
+  }
+  if (type !== 'outro') {
+    const bw = W * 0.2, bh = H * 0.065, bx = W - bw - W * 0.025, by = H * 0.13;
+    c.fillStyle = kerst ? '#b3121c' : '#141414'; c.beginPath(); c.roundRect(bx, by, bw, bh, bh / 2); c.fill();
+    c.strokeStyle = kerst ? '#f7f5f0' : '#ffd23f'; c.lineWidth = 2; c.stroke();
+    c.fillStyle = kerst ? '#fff' : '#ffd23f'; c.font = `${Math.round(bh * 0.6)}px Anton, Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(kerst ? 'KERSTEDITIE' : 'OUDJAARSEDITIE', bx + bw / 2, by + bh / 2 + 1, bw - 10);
+  }
+  c.restore();
+}
 function newsIntro(c, t, job) {
   NEWS_INTROS[job.intro](c, t, job);
   if (t < 0.1) { c.fillStyle = `rgba(255,255,255,${1 - t / 0.1})`; c.fillRect(0, 0, NEWS_W, NEWS_H); }
@@ -12267,11 +12303,18 @@ function pickKop(list, tag) {
   seen.push(k); if (seen.length > 300) seen.splice(0, seen.length - 300);
   return list[+k.slice(tag.length)];
 }
+// koppen in het seizoen (kerst / oud en nieuw)
+const KOP_SEIZOEN = {
+  kerst: ['Kerstman gesignaleerd op de {s}, rende weg na {m} meter', 'Jens verpest kerstsfeer op de {s}', 'Sneeuwpop onthoofd: getuigen wijzen naar Jens', 'Kerstboom op de {s} omver: "Hij keek niet eens"', '{b} bekers onder de kerstboom: Jens verdacht', 'Kerstmarkt ontruimd na rennende jongen', 'Rendieren zoek, Jens ook', 'Glühwein over de {s}: Jens gleed uit', 'Kerstlampjes {s} doorgerend', 'Pakjes overal op de {s}: "Dat was Jens"', 'Jens niet op de lijst van de Kerstman dit jaar', 'Kerstdiner koud: Jens nog steeds niet thuis', 'Witte kerst op de {s}, behalve waar Jens rende', 'Kerstpakket PLUS Walraven in een uur uitverkocht', 'Kerstpiek: Jens rent {m} meter in z\'n kerstpak'],
+  oudnieuw: ['Vuurwerkchaos op de {s}: Jens rende er dwars doorheen', 'Oliebollenkraam omver op de {s}', 'Carbid knalt, Jens schrikt en rent {m} meter', 'Goede voornemens Jens: "Minder hard rennen". Na {m} meter al mislukt', 'Lawinepijl mist Jens op een haar', 'Oudejaarsduik geschrapt: iedereen kijkt naar Jens', 'Hatert hult zich in kruitdamp', 'Oliebol met {b} bekers erin gevonden'],
+  ticker: { kerst: ['Kerstmarkt Waalkade druk bezocht', 'Kerstbomenverkoop loopt storm', 'Kerstman ook dit jaar op de fiets', 'KNMI: kans op witte kerst', 'PLUS Walraven: kerststol in de aanbieding'], oudnieuw: ['Vuurwerkverkoop begonnen', 'Oliebollentest: Nijmegen-Oost wint', 'Carbidschieten toegestaan in Hatert', 'Nieuwjaarsduik gaat door', 'Rotjes zijn op in heel Nijmegen'] },
+};
 function newsTexts(reason, street, v) {
   const own = KOP[reason] && Math.random() < 0.65 ? KOP[reason] : KOP.algemeen;
-  const head = kopFill(pickKop(own, own === KOP.algemeen ? 'a' : reason[0] + reason[1]), v).toUpperCase();
+  const seiz = SEIZOEN && Math.random() < 0.45 ? KOP_SEIZOEN[SEIZOEN] : null;
+  const head = (seiz ? kopFill(pick(seiz), v) : kopFill(pickKop(own, own === KOP.algemeen ? 'a' : reason[0] + reason[1]), v)).toUpperCase();
   const tick = [];
-  for (let i = 0; i < 4; i++) tick.push(kopFill(pickKop(KOP.ticker, 't'), v));
+  for (let i = 0; i < 4; i++) tick.push(SEIZOEN && i % 2 === 0 ? pick(KOP_SEIZOEN.ticker[SEIZOEN]) : kopFill(pickKop(KOP.ticker, 't'), v));
   return { head, tick };
 }
 const KOP_TOTAAL = Object.values(KOP).reduce((n, l) => n + l.length, 0);
@@ -12348,6 +12391,7 @@ function newsStep() {
       c.save(); c.translate(0, NEWS_H); c.scale(1, -1); if (fr.seg.angle === 'bewaking') c.filter = 'grayscale(1) contrast(1.25)'; c.drawImage(newsTmp, 0, 0); c.restore(); // WebGL leest van onder naar boven
       newsOverlay(c, job, fr.seg, fr.seg.n, fr.k, fr.ts);
     }
+    if (SEIZOEN) newsSeizoen(c, fr.ts, fr.type);
     try {
       const vf = new VideoFrame(newsCanvas, { timestamp: Math.round(fr.ts * 1e6), duration: Math.round((fr.dur || 1 / NEWS_FPS) * 1e6) });
       job.venc.encode(vf, { keyFrame: job.i % 45 === 0 });
@@ -16429,4 +16473,4 @@ const ARC = {
   },
 };
 
-window.__jr = { LEVELS, prepareLevel, makeJetten, zetCross, startFiets, spawnSchans, steekproef, buckMe, hartAppje, get hartT() { return hartT; }, spawnKlimaat, fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
+window.__jr = { newsSeizoen, newsCanvas, newsCtx, LEVELS, prepareLevel, makeJetten, zetCross, startFiets, spawnSchans, steekproef, buckMe, hartAppje, get hartT() { return hartT; }, spawnKlimaat, fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
