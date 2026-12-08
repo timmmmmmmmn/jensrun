@@ -1781,6 +1781,17 @@ function buildHair(group, style, color) {
       rand_.position.y = 0.07; rand_.rotation.x = 0.12; group.add(rand_);
       break;
     }
+    case 'dreads': {
+      // dreadlocks tot op de schouders, met een gebreide band
+      cap(Math.PI * 0.45, 0.5, 1.08);
+      const lok = cached('dreadGeo', () => cylG(0.035, 0.028, 0.42, 5).translate(0, -0.21, 0));
+      for (let i = 0; i < 14; i++) {
+        const a = Math.PI * 0.2 + (i / 13) * Math.PI * 1.6, d = mesh(lok, hm, Math.sin(a) * 0.21, 0.02, Math.cos(a) * 0.21);
+        d.rotation.set(Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25); group.add(d);
+      }
+      group.add(mesh(cylG(0.24, 0.24, 0.05, 12, 1, true), fabricMat(pick(['#3b8f3b', '#d6a92a', '#b8432c'])), 0, 0.08, 0));
+      break;
+    }
     case 'kaal': default:
       break;
   }
@@ -3460,7 +3471,7 @@ function resetRun() {
   speed = 0; baseSpeed = curLevel ? curLevel.speed : weekly?.rule.id === 'snel' ? 20 : 14.5;
   bos = null; nextBos = weekly?.rule.id === 'bos' ? 150 : rand(1000, 1500);
   sjaalT = 0; jensSjaal.visible = false; dayMix = 0; sunsetFrom = 0; hill = null; hillTilt = 0; nextHill = rand(800, 1200);
-  path = null; nextTruck = rand(300, 550); nextRaam = rand(150, 300); nextReporter = rand(500, 900); nextVrienden = rand(400, 800); nextFork = rand(1100, 1500); nextSchat = rand(500, 900); nextKaart = rand(450, 800); nextJules = rand(800, 1200); nextLinus = rand(900, 1300); nextDarko = rand(700, 1100); stopDarkoPower(); stopKruiwagen();
+  path = null; hartT = 0; hartSprite.visible = false; nextHart = rand(700, 1300); nextKlimaat = rand(450, 800); nextTruck = rand(300, 550); nextRaam = rand(150, 300); nextReporter = rand(500, 900); nextVrienden = rand(400, 800); nextFork = rand(1100, 1500); nextSchat = rand(500, 900); nextKaart = rand(450, 800); nextJules = rand(800, 1200); nextLinus = rand(900, 1300); nextDarko = rand(700, 1100); stopDarkoPower(); stopKruiwagen();
   plusToken = Math.random() < 1 / 500 ? rand(300, 2000) : 0;
   if (ebos) { scene.remove(ebos.mesh); ebos = null; } nextEbos = 5000; bazen = 0;
   for (const f of replayBuf) { f.objs.length = 0; replayPool.push(f); }
@@ -3542,6 +3553,102 @@ function spawnObstacle(type, lane, z) {
     default: spawnSpecial(type, lane, z);
   }
 }
+// =====================================================================
+//  KLIMAATACTIVISTEN: vastgelijmd over alle drie de banen, je moet eroverheen springen
+// =====================================================================
+const KLIMAAT_ROEP = ['Er is geen planeet B!', 'Wij zitten hier voor JOU!', 'Mijn hand zit vast…', 'Stop fossiel!', 'Heeft iemand m\'n havermelk gezien?', 'Dit is GEEN normale dag!', 'Toeter maar, wij blijven!', 'Kunnen jullie de politie bellen? Ik moet plassen'];
+const KLIMAAT_SHIRT = [
+  { base: '#ff7a1a', paint(x) { x.fillStyle = '#e8e8e8'; x.fillRect(0, 70, 128, 8); x.fillRect(0, 96, 128, 8); } }, // hesje
+  { base: '#5c7a3a', paint(x, side) { if (side === 'front') { text(x, 'PLANEET', '#f1e6c8', 18, 46); text(x, 'EERST', '#f1e6c8', 22, 70); } } },
+  { base: '#b07ad0', paint(x) { for (const [c, r] of [['#ffd23f', 40], ['#4dd2ff', 28], ['#ff7ae0', 16]]) { x.fillStyle = c; x.beginPath(); x.arc(64, 64, r, 0, 7); x.fill(); } } }, // tie-dye
+  { base: '#8a7a5c', paint(x, side) { if (side === 'front') { x.fillStyle = '#3b6b2a'; x.beginPath(); x.arc(64, 52, 16, 0, 7); x.fill(); text(x, 'GEEN PLANEET B', '#f1e6c8', 11, 84); } } }, // hennep-trui
+];
+function makeKlimaatGroep() {
+  const g = new THREE.Group(), people = [];
+  const N = 6;
+  for (let i = 0; i < N; i++) {
+    const p = makePerson({ key: 'klimaat', skin: pick(['#f2d0b8', '#eccab0', '#e0b896', '#c99468']), hair: pick(['#c9a25b', '#6b4a2e', '#2a1d14', '#b84a2a', '#d8c08a']),
+      hairStyle: ['dreads', 'muts', 'lang', 'knot', 'dreads', 'muts'][i], shirt: KLIMAAT_SHIRT[i % KLIMAAT_SHIRT.length], pants: pick(['#6b5a3e', '#3f4a3a', '#5a4a6a', '#7a6a4a']),
+      shoes: pick(['#5a3a22', '#2a2a2a', '#8a7a5c']), face: { skin: '#e8c3a6' } });
+    p.root.position.set(-ROAD_W / 2 + 0.75 + (i / (N - 1)) * (ROAD_W - 1.5), -0.45, rand(-0.15, 0.15));
+    p.root.rotation.y = Math.PI + rand(-0.2, 0.2);
+    p.t = rand(0, 10);
+    g.add(p.root); people.push(p);
+  }
+  // spandoek voor ze op straat en een tube lijm
+  const doek = mesh(new THREE.PlaneGeometry(ROAD_W - 1.4, 0.55), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, map: canvasTex(512, 64, (x) => {
+    x.fillStyle = '#f1ead6'; x.fillRect(0, 0, 512, 64);
+    x.fillStyle = '#2f6b2a'; x.font = '40px Anton, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('STOP FOSSIEL! · ER IS GEEN PLANEET B', 256, 34, 496);
+    grain(x, 512, 64, 18);
+  }) }), 0, 0.3, 0.75);
+  doek.rotation.x = -0.25; g.add(doek);
+  for (const sx of [-2.6, 1.3]) { const t = mesh(box(0.06, 0.04, 0.22), M('#e8e8e8'), sx, 0.03, 0.45); t.rotation.y = 0.4; g.add(t); t.add(mesh(box(0.065, 0.042, 0.05), M('#d01818'), 0, 0, -0.12)); }
+  // bakfiets met borden langs de stoep
+  const bf = makeBakfiets(); bf.position.set(ROAD_W / 2 + 1.3, 0.14, -0.8); bf.rotation.y = 0.3; g.add(bf);
+  g.add(makeShadow(ROAD_W - 0.6, 1.4));
+  return { g, people };
+}
+function spawnKlimaat(z) {
+  const { g, people } = makeKlimaatGroep();
+  let roep = 0;
+  addObj('klimaat', g, 0, z, ROAD_W, 1.0, 0.95, { gen: 'stumble', vast: true, upd(o, dt) {
+    for (const p of people) pose(p, 'seat', dt, 0.6);
+    if (!o.yelled && o.z > -22) { o.yelled = true; bubble(pick(people).head, pick(KLIMAAT_ROEP), 'shout', 1.6); }
+    if (o.z > -10 && !roep++) { const p = pick(people); setTimeout(() => { if (state === 'run') bubble(p.head, pick(KLIMAAT_ROEP), '', 1.3); }, 300); }
+  } });
+  if (Math.random() < 0.7) spawnCoinsArc(Math.floor(Math.random() * 3), z);
+}
+// =====================================================================
+//  HARTJE: Jens krijgt ineens een appje met een hartje = 30 seconden een extra leven
+// =====================================================================
+const HART_TIJD = 30;
+const HART_AFZENDERS = ['Mama', 'Oma', 'Jesse', 'Sef', 'Tim', 'Patrick', 'Onbekend nummer', 'Lisa uit 4B', 'Mysterieus ❓'];
+let hartT = 0;
+const hartSprite = new THREE.Sprite(new THREE.SpriteMaterial({ fog: false, depthTest: false, map: canvasTex(64, 64, (x) => {
+  x.fillStyle = '#ff2d55'; x.strokeStyle = '#fff'; x.lineWidth = 5;
+  x.beginPath(); x.moveTo(32, 54); x.bezierCurveTo(4, 34, 6, 10, 22, 10); x.bezierCurveTo(28, 10, 32, 16, 32, 20); x.bezierCurveTo(32, 16, 36, 10, 42, 10); x.bezierCurveTo(58, 10, 60, 34, 32, 54); x.closePath();
+  x.stroke(); x.fill();
+  x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.ellipse(21, 20, 5, 3, -0.6, 0, 7); x.fill();
+}) }));
+hartSprite.scale.setScalar(0.45); hartSprite.position.y = 2.35; hartSprite.renderOrder = 6; hartSprite.visible = false;
+jens.root.add(hartSprite);
+function hartAppje() {
+  const van = pick(HART_AFZENDERS);
+  const el = $('#appje');
+  el.querySelector('b').textContent = van;
+  el.classList.remove('hidden', 'weg'); void el.offsetWidth; el.classList.add('in');
+  tone(1318, 0.07, 'sine', 0.08); tone(1760, 0.1, 'sine', 0.07, null, 0.09); buzz([30, 40, 30]);
+  setTimeout(() => {
+    if (state !== 'run' && state !== 'aanloop') { el.classList.add('hidden'); return; }
+    hartT = HART_TIJD; hartSprite.visible = true;
+    recordStat('hartjes', 1);
+    eiland('❤️', 'Appje van ' + van, '30 seconden een extra leven', () => toast('❤️ EXTRA LEVEN!<small>30 seconden lang red je jezelf één keer</small>', 2), '❤️ 30 s');
+    bubble(jens.head, pick(['Aww ❤️', 'Hé, een hartje!', 'Voor mij?!', 'Ik voel me onsterfelijk']), '', 1.4, 0.5);
+    setTimeout(() => { el.classList.add('weg'); setTimeout(() => el.classList.add('hidden'), 400); }, 1800);
+  }, 1100);
+}
+function updateHart(dt) {
+  if (hartT <= 0) return;
+  hartT -= dt;
+  hartSprite.scale.setScalar(0.42 + Math.abs(Math.sin(now() * 6)) * 0.08 * (hartT < 5 ? 2 : 1));
+  hartSprite.material.opacity = hartT < 5 ? 0.4 + 0.6 * (Math.floor(now() * 6) % 2) : 1;
+  if (hartT <= 0) { hartT = 0; hartSprite.visible = false; note('💔 Het hartje is weg'); }
+}
+// het hartje vangt een dodelijke klap op: alles vlak voor je weg, even onkwetsbaar, achtervolger terug
+function hartRedt(reason) {
+  hartT = 0; hartSprite.visible = false;
+  recordStat('hartgered', 1);
+  if (wild) wildEind();
+  const blijft = new Set(['beker', 'deco', 'sign', 'landmark', 'power', 'plustoken', 'checkpoint', 'finish', 'ingang', 'lkdeur', 'fork', 'schat', 'kaart']);
+  for (const o of objs) if (!blijft.has(o.kind) && o.z > -20) o.dead = true;
+  if (reason === 'gat' || reason === 'afgrond' || player.y < 0) { Object.assign(player, { y: 0, vy: 0, grounded: true }); jens.root.position.y = 0; }
+  nearT = 0; chaseDist = 3.2; invulnT = 2.5; deathNote = '';
+  flash(true); shakeT = 0.25; buzz([60, 40, 120]);
+  burst(_pv.set(player.x, 1.6, 0), 18, 4, cached('hartVonk', () => new THREE.MeshBasicMaterial({ color: '#ff2d55' })), 0.5);
+  toast('❤️ GERED DOOR HET HARTJE!', 1.6);
+  bubble(jens.head, 'Dankjewel ❤️', 'shout', 1.2, 0.5);
+}
 function spawnRow(z) {
   if (curLevel) { spawnLevelRow(z); return; }
   if (jacht?.rol === 'shane') { if (Math.random() < 0.6) spawnCoinsLine(Math.floor(Math.random() * 3), z); return; } // Shane: vrije baan, alleen bekers
@@ -3565,6 +3672,9 @@ function spawnRow(z) {
     addObj('gat', makeHole(ROAD_W - 0.4, 2.8), 0, z, ROAD_W, 2.8, 0);
     for (const s of [-1, 1]) { const c = makeCone(); c.position.set(s * (ROAD_W / 2 + 0.4), 0.14, z); addObj('deco', c, s * (ROAD_W / 2 + 0.4), z, 0, 0, 0, { y: 0.14 }); }
     if (Math.random() < 0.7) spawnCoinsArc(Math.floor(Math.random() * 3), z);
+  } else if (!early && ahead > nextKlimaat && !jacht) {
+    nextKlimaat = ahead + rand(550, 950);
+    spawnKlimaat(z);
   } else if (!early && r < 0.22) {
     addObj('afzetting', makeAfzetting(), 0, z, ROAD_W, 0.3, 1.5);
     if (Math.random() < 0.5) spawnCoinsLine(Math.floor(Math.random() * 3), z - 2, 4);
@@ -3598,6 +3708,7 @@ function spawnRow(z) {
     }
   }
   if (!early && !path && ahead > nextTruck) { nextTruck = ahead + rand(650, 1100); spawnTruck(z - 3); }
+  if (!early && !jacht && ahead > nextHart && hartT <= 0) { nextHart = ahead + rand(1300, 2200); if (Math.random() < 0.6) hartAppje(); }
   if (!early && !path && ahead > nextRaam && spawnRaam(z - 6)) nextRaam = ahead + rand(160, 320);
   if (!early && !path && regieKlaar(ahead, nextJules)) { nextJules = regieVolgende(ahead, nextJules, 1200, 1800); spawnJules(z - 4); }
   if (!early && !path && !jacht && !wild && regieKlaar(ahead, nextWild) && !seg && !hill && !bos && !ebos && !schoolPhase && !schoolBlock && mode !== 'school') { nextWild = regieVolgende(ahead, nextWild, 1100, 1600); spawnWild(); return; }
@@ -3753,6 +3864,7 @@ function updateHud() {
   let html = '';
   if (wkT > 0) html += `<div class="power wk"><span>🏆 De WK beker: 2× bekers</span><div class="bar"><i style="width:${Math.round((wkT / 10) * 100)}%"></i></div></div>`;
   if (sjaalT > 0) html += `<div class="power"><span>🧣 NEC-sjaal – bekermagneet</span><div class="bar"><i style="width:${Math.round((sjaalT / SJAAL_TIME) * 100)}%"></i></div></div>`;
+  if (hartT > 0) html += `<div class="power hart"><span>❤️ Extra leven · ${Math.ceil(hartT)} s</span><div class="bar"><i style="width:${Math.round((hartT / HART_TIJD) * 100)}%"></i></div></div>`;
   if (fietsT > 0) html += `<div class="power"><span>🚲 Fiets – 2× snel, halve schade</span><div class="bar"><i style="width:${Math.round((fietsT / fietsMax) * 100)}%"></i></div></div>`;
   if (kruiwagenT > 0) html += `<div class="power"><span>🛒 Kruiwagens – bekerregen</span><div class="bar"><i style="width:${Math.round((kruiwagenT / KRUIWAGEN_TIME) * 100)}%"></i></div></div>`;
   if (darkoT > 0) html += `<div class="power"><span>⚽ Darko – trapt alles uit de weg</span><div class="bar"><i style="width:${Math.round((darkoT / DARKO_TIME) * 100)}%"></i></div></div>`;
@@ -3973,6 +4085,7 @@ function stumble(o) {
   else bubble(chaser().head, pick(['BIJNA!', 'Ik heb je bijna!', 'HAHA', 'Struikel maar!']), mode === 'terror' ? 'angry' : '', 1.4);
 }
 function knock(o) {
+  if (o.vast) return; // vastgelijmd: die gaan nergens heen
   o.fly = { vx: rand(-4, 4), vy: rand(5, 8), vz: rand(6, 12), r: rand(-8, 8) };
 }
 function die(reason) {
@@ -3981,6 +4094,7 @@ function die(reason) {
   if (jacht && reason !== 'gepakt') { if (jacht.rol === 'jens') { flash(true); sfx.stumble(); buzz(120); jachtVal(2.2); } return; }
   // op de fiets is een dodelijke klap 'maar' struikelen (en dat telt weer half)
   if (fietsT > 0 && reason !== 'gepakt') { stumble({}); return; }
+  if (hartT > 0) { hartRedt(reason); return; }
   buzz([120, 60, 200]);
   comboBreak();
   state = 'dying';
@@ -4761,7 +4875,7 @@ function collide() {
     }
     if (o.kickable) { o.hit = true; knock(o); sfx.smash(); onDestroyed(o); continue; }
     if (o.gen) {
-      if (!o.cleared && Math.abs(o.z) < 0.2 && py >= o.h - 0.08) { o.cleared = true; if (Math.random() < 0.3) goodShout(); }
+      if (!o.cleared && Math.abs(o.z) < 0.2 && py >= o.h - 0.08) { o.cleared = true; if (o.kind === 'klimaat') { recordStat('klimaat', 1); runPop('🌍 Over de klimaatactivisten! +50', 'good'); score += 50 * scoreMult(); } if (Math.random() < 0.3) goodShout(); }
       if (py < o.h - 0.08) {
         if (o.gen === 'die') { o.hit = true; deathNote = o.deathText; die('botsing'); return; }
         stumble(o);
@@ -5031,6 +5145,7 @@ function earlyHooks(dt) {
 const MIJL_TEKST = ['Lekker bezig, Jens', 'Hij is niet te houden', 'Nijmegen-Oost staat op z\'n kop', 'Blijven rennen!', 'De achtervolger hijgt', 'Wat een loper'];
 function updateRun(dt) {
   earlyHooks(dt);
+  updateHart(dt);
   if (!renHype) { renHype = true; if (!curLevel) { hype('REN, JENS!'); fxFlash('#ffffff', 0.25); } }
   introT += dt;
   runTime += dt;
@@ -6788,7 +6903,7 @@ function spawnReporter(z) {
   } });
 }
 // ---------- foodtruck Quality Truk'i Pan: gooit Curaçaose specialiteiten naar Jens ----------
-var nextTruck = 400;
+var nextTruck = 400, nextKlimaat = 600, nextHart = 900;
 let truckSideTex = null, truckSignTex = null;
 function makeTruck() {
   const g = new THREE.Group();
@@ -16148,4 +16263,4 @@ const ARC = {
   },
 };
 
-window.__jr = { fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
+window.__jr = { hartAppje, get hartT() { return hartT; }, spawnKlimaat, fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
