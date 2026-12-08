@@ -757,21 +757,7 @@ function speak(text) {
 // 15 bit met een bayer-dither en de mist loopt in banden. Grote vlakken die je scheef ziet (gevels)
 // krijgen PSX_PERSP: daar wordt de texture wel recht getekend, anders zwemmen de ramen over de gevel.
 // Op Ultra (hd.js) blijft dit allemaal weg.
-// Jens Run 3.0: standaard een strakke look (geen wiebelende hoekpunten, geen ruis, vloeiende mist, zachte kleurgrading).
-// Die is ook lichter voor zwakke apparaten. De echte PS1-look blijft als instelling 'PS1'.
-const RETRO = save.set?.quality === 'ps1';
-document.documentElement.classList.toggle('retro', RETRO);
-if (!HD && !RETRO) {
-  const C = THREE.ShaderChunk;
-  C.dithering_fragment += `
-  {
-    vec3 c = gl_FragColor.rgb;
-    float l = dot(c, vec3(0.299, 0.587, 0.114));
-    c = clamp(mix(vec3(l), c, 1.12), 0.0, 1.0);
-    gl_FragColor.rgb = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
-  }`;
-}
-if (!HD && RETRO) {
+if (!HD) {
   const C = THREE.ShaderChunk;
   const affine = `
 #ifdef USE_MAP
@@ -827,8 +813,6 @@ if (!HD && RETRO) {
   const sp = THREE.ShaderLib.sprite;
   sp.vertexShader = sp.vertexShader.replace('#include <logdepthbuf_vertex>', affine + '\n#include <logdepthbuf_vertex>');
   sp.fragmentShader = sp.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>' + dither);
-}
-if (!HD) {
   // Gouraud: al het licht in de vertex shader, plus 'gebakken' schaduw onderaan muren en mensen
   const L = THREE.ShaderLib.lambert;
   L.vertexShader = L.vertexShader
@@ -879,7 +863,7 @@ if (!HD) {
 }
 const QUALITY = { ps1: 224, normaal: 360, scherp: 540, ultra: 2160 };
 if (!save.set.quality || save.set.quality === 'normaal') save.set.quality = 'auto';
-const AUTO_STEPS = RETRO ? [240, 288, 360, 432] : [288, 360, 432, 540];
+const AUTO_STEPS = [240, 288, 360, 432];
 // zwakke apparaten (weinig kernen of geheugen) beginnen lager
 const weakDevice = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 8) <= 4;
 let autoIdx = weakDevice || isIPod ? 0 : 2;
@@ -1087,8 +1071,8 @@ function psxTex(t) {
   t.colorSpace = THREE.SRGBColorSpace;
   if (HD) return hdTex(t);
   t.magFilter = THREE.NearestFilter;
-  // geen wazige overgangen, maar op afstand ook geen geflikker (3.0: in de verte zacht overvloeien)
-  t.minFilter = RETRO ? THREE.NearestMipmapNearestFilter : THREE.LinearMipmapNearestFilter;
+  // geen wazige overgangen, maar op afstand ook geen geflikker
+  t.minFilter = THREE.NearestMipmapNearestFilter;
   t.generateMipmaps = true;
   return t;
 }
@@ -5655,7 +5639,7 @@ function renderModes() {
   $('#fmModeImg').style.backgroundImage = `url(${MODE_IMG(mode)})`;
 }
 // ---------- hoofdmenu: seizoen linksboven, nieuws rechts, zwevende vensters ----------
-const FM_NEWS_BASIS = [{ id: 'v3', title: 'Jens Run 3.0 is er!', body: 'Nieuwe modus My Flying Jens: Jens is alleen nog een hoofd en vliegt met z\'n oren. Rennen, Asbest en My Flying Jens staan bovenaan, de rest vind je onder Extra.\n\nVerder: Colijn zijn crossfiets met schansen, het hartje-appje (30 seconden een extra leven), klimaatactivisten die zich vastlijmen, upgrades in de lerarenkamer, afrekenen met BuckMe (pas op voor de steekproef), de Kerstman, Geert Wilders, de quarterzip, Rob Jetten als maatje, 12 nieuwe prestaties, de reclame Visit Hatert en een strakkere look die ook op oudere telefoons soepel loopt.\n\nTot 27 december staat alles in kerstsfeer, daarna knalt het met oud en nieuw.', img: 'icons/icon-512.png' }];
+const FM_NEWS_BASIS = [{ id: 'v3', title: 'Jens Run 3.0 is er!', body: 'Nieuwe modus My Flying Jens: Jens is alleen nog een hoofd en vliegt met z\'n oren. Rennen, Asbest en My Flying Jens staan bovenaan, de rest vind je onder Extra.\n\nVerder: Colijn zijn crossfiets met schansen, het hartje-appje (30 seconden een extra leven), klimaatactivisten die zich vastlijmen, upgrades in de lerarenkamer, afrekenen met BuckMe (pas op voor de steekproef), de Kerstman, Geert Wilders, de quarterzip, Rob Jetten als maatje, 12 nieuwe prestaties, de reclame Visit Hatert.\n\nTot 27 december staat alles in kerstsfeer, daarna knalt het met oud en nieuw.', img: 'icons/icon-512.png' }];
 let fmNews = FM_NEWS_BASIS, fmNewsI = 0, fmNewsT = null;
 function renderFm() {
   const p = passState(), lvl = Math.min(PASS_TIERS, Math.floor(p.xp / PASS_XP));

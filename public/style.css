@@ -33,7 +33,7 @@ body {
   image-rendering: crisp-edges;
 }
 @supports (image-rendering: pixelated) { #c { image-rendering: pixelated; } }
-html.hd #c, html:not(.retro) #c { image-rendering: auto; }
+html.hd #c { image-rendering: auto; }
 html.hd #crt { display: none; }
 #crt {
   position: absolute; inset: 0; pointer-events: none;
