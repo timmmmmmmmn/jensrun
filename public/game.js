@@ -661,7 +661,19 @@ function musicInit() {
   musicGain.main = g;
   if (recDest) g.connect(recDest);
   laadMuziekBuffers();
+  if (SEIZOEN === 'kerst') kerstBellen();
   musicSwitch('menu'); // binnen de eerste klik starten: daarna mag deze afspeler altijd (ook op iPhone)
+}
+// kerst: een laag sleebellen onder alle muziek, via dezelfde volumeknop (en stil als er geen muziek is)
+const KERSTBELLEN_VOL = 0.9;
+async function kerstBellen() {
+  try {
+    const buf = await ac.decodeAudioData(await (await fetch('audio/kerstbellen.mp3')).arrayBuffer());
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = buf; src.loop = true; g.gain.value = KERSTBELLEN_VOL;
+    src.connect(g).connect(musicGain.main);
+    src.start();
+  } catch (e) { /* dan zonder bellen */ }
 }
 function musicKick() { if (musicCur && !speeltBuf() && musicEl.paused) musicEl.play().catch(() => {}); }
 const MUSIC_VOL = 0.45;
