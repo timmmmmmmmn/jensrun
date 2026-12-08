@@ -289,6 +289,8 @@ function loadSave() {
   } catch (e) { /* geen opslag */ }
   return JSON.parse(JSON.stringify(DEFAULT_SAVE)); // structuredClone kan iOS 15.0 nog niet
 }
+// had dit apparaat al een save vóór deze keer? (nieuwe spelers krijgen de oud-en-nieuwteaser niet)
+const oudeSpeler = (() => { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } })();
 const save = loadSave();
 if (!save.set) save.set = { music: 100, sfx: 100, voice: 100, quality: 'normaal' };
 // Sint- en Pietenpak zaten eerst bij de shirts
@@ -4003,6 +4005,7 @@ function act(a) {
 window.addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input')) return;
   const k = e.key;
+  if (adOpen) { if (adSkip && (k === 'Escape' || k === 'Enter')) adSkip(); return; }
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(k)) e.preventDefault();
   if (e.repeat) return;
   if (k === 'ArrowLeft' || k === 'a' || k === 'A') act('left');
@@ -4277,16 +4280,22 @@ function kijkReclame() {
   clearInterval(aanbodTimer);
   speelReclame(() => respawn());
 }
-// speelt een willekeurige reclame; klaar(true) als hij echt is afgelopen, klaar(false) als hij bleef hangen
-function speelReclame(klaar) {
+// speelt een willekeurige reclame; klaar(true) als hij echt is afgelopen, klaar(false) als hij bleef hangen of is overgeslagen
+// opt: { src: vaste reclame, titel: balk bovenin, skip: met overslaanknop }
+let adSkip = null;
+function speelReclame(klaar, opt = {}) {
   if (adOpen) return;
   adOpen = true;
   newsCancel(); stopGameover();
   let i = Math.floor(Math.random() * ADS.length);
   if (i === adVorige) i = (i + 1) % ADS.length; // niet twee keer achter elkaar dezelfde
-  adVorige = i;
+  if (!opt.src) adVorige = i;
   const v = $('#adVid'), box = $('#ad');
   box.classList.remove('hidden');
+  $('#adTitel').textContent = opt.titel || '';
+  $('#adTitel').classList.toggle('hidden', !opt.titel);
+  $('#adSkip').classList.toggle('hidden', !opt.skip);
+  adSkip = opt.skip ? () => einde(false) : null;
   let af = false, stil = 0, laatste = -1;
   const tik = setInterval(() => {
     $('#adTijd').textContent = v.duration ? `Nog ${Math.max(0, Math.ceil(v.duration - v.currentTime))} s` : '';
@@ -4297,7 +4306,8 @@ function speelReclame(klaar) {
   }, 250);
   const einde = (gekeken) => {
     if (af) return;
-    af = true; clearInterval(tik);
+    af = true; clearInterval(tik); adSkip = null;
+    $('#adSkip').classList.add('hidden'); $('#adTitel').classList.add('hidden');
     v.onended = v.onerror = null; v.pause(); v.removeAttribute('src'); v.load();
     box.classList.add('hidden');
     adOpen = false;
@@ -4305,7 +4315,7 @@ function speelReclame(klaar) {
   };
   v.onended = () => einde(true);
   v.onerror = () => setTimeout(() => einde(false), 1500);
-  v.src = ADS[i];
+  v.src = opt.src || ADS[i];
   v.currentTime = 0;
   v.play().catch(() => { v.muted = true; v.play().catch(() => setTimeout(() => einde(false), 1500)); });
 }
@@ -4322,6 +4332,14 @@ function reclameVoorBekers() {
   });
 }
 for (const id of ['#plusReclame', '#kassaReclame']) $(id).addEventListener('click', reclameVoorBekers);
+$('#adSkip').addEventListener('click', (e) => { e.stopPropagation(); adSkip?.(); });
+// oud en nieuw: bestaande spelers zien bij hun eerste bezoek één keer de fakkelverkoop als teaser (overslaan mag)
+function oudNieuwTeaser() {
+  if (save.teaserOud) return;
+  save.teaserOud = true; persist();
+  if (!oudeSpeler) return;
+  setTimeout(() => { if (state === 'menu' && curScreen === '#menu') speelReclame(() => {}, { src: 'ads/fakkelverkoop.mp4', titel: '🎆 OUD EN NIEUW TEASER', skip: true }); }, 500);
+}
 function respawn() {
   if (state !== 'over') return;
   respawned = true; respawnDist = dist;
@@ -14862,6 +14880,7 @@ function leaveStart(e) {
   checkDaily();
   // uitnodigingslink: meteen de kamer in
   const kamerLink = new URLSearchParams(location.search).get('kamer');
+  if (!kamerLink && location.hash !== '#autostart') oudNieuwTeaser();
   if (kamerLink) setTimeout(() => { mpSoort = new URLSearchParams(location.search).get('spel') === 'jacht' ? 'jacht' : 'race'; quickPlay(kamerLink.toUpperCase()); }, 300);
 }
 $('#start').addEventListener('pointerdown', (e) => { if (!e.target.closest('a')) leaveStart(e); });
