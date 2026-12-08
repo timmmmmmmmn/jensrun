@@ -765,7 +765,9 @@ if (!HD) {
     float psxA = projectionMatrix[1][1] / projectionMatrix[0][0];
     vec2 psxGrid = psxA >= 1.0 ? vec2(150.0 * psxA, 150.0) : vec2(150.0, 150.0 / psxA);
     vec4 sp = gl_Position;
+#ifndef PSX_GLAD
     if (sp.w > 0.0) { sp.xy = floor(sp.xy / sp.w * psxGrid + 0.5) / psxGrid * sp.w; gl_Position = sp; }
+#endif
   }`;
   C.map_fragment = C.map_fragment.replace('vec4 sampledDiffuseColor = texture2D( map, vMapUv );', `
 #ifdef PSX_PERSP
@@ -15833,8 +15835,9 @@ function vlBlok(z0, wijk, eerste) {
 }
 // grote vlakken: textures recht tekenen (PSX_PERSP), anders zwemmen ze door de PS1-shader
 function vlRecht(m) {
-  if (Array.isArray(m) || m.defines?.PSX_PERSP !== undefined) return m;
-  return cached('vlRecht' + m.uuid, () => { const c = m.clone(); c.defines = { ...(m.defines || {}), PSX_PERSP: '' }; return markShared(c); });
+  if (Array.isArray(m) || m.defines?.PSX_GLAD !== undefined) return m;
+  // ook geen verspringende hoekpunten: die gaven kiertjes tussen weg en gras waar de grond doorheen flikkerde
+  return cached('vlRecht' + m.uuid, () => { const c = m.clone(); c.defines = { ...(m.defines || {}), PSX_PERSP: '', PSX_GLAD: '' }; return markShared(c); });
 }
 const vlWolkMat = () => cached('vlWolk', () => new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#9aa4b0', transparent: true, opacity: 0.85 }));
 const VL_DINGEN = {
