@@ -1,5 +1,5 @@
 // Jens Run – ranglijst API. Statische bestanden komen uit public/.
-const MODES = new Set(['fiets', 'telefoon', 'terror', 'school', 'bazen', 'glijden', 'vuurwerk', 'osso']);
+const MODES = new Set(['fiets', 'telefoon', 'terror', 'school', 'bazen', 'glijden', 'vuurwerk', 'osso', 'vliegen']);
 // minigames met een eigen puntentelling (geen afstand)
 const MINI_MODES = new Set(['glijden', 'vuurwerk', 'osso']);
 const EMOJI = ['😂', '🔥', '👑', '💀', '🤡'];
