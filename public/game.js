@@ -15724,7 +15724,21 @@ function vlHoofd() {
   const roze = cached('oorRoze', () => new THREE.MeshLambertMaterial({ color: '#e89a92', side: THREE.DoubleSide }));
   const oorGeo = cached('vlOor', () => new THREE.CircleGeometry(1, 16).scale(0.34, 0.26, 1).rotateX(-Math.PI / 2 + 0.5).translate(0.32, 0, 0));
   const binnenGeo = cached('vlOorB', () => new THREE.CircleGeometry(1, 12).scale(0.22, 0.15, 1).rotateX(-Math.PI / 2 + 0.5).translate(0.32, 0.012, 0.01));
-  const oren = [-1, 1].map((sx) => { const piv = new THREE.Group(); piv.position.set(sx * 0.2, 0.02, 0); piv.scale.x = sx; piv.add(new THREE.Mesh(oorGeo, huid), new THREE.Mesh(binnenGeo, roze)); g.add(piv); return piv; });
+  // de oren zijn vleugels geworden: een rij veren die naar buiten waaiert, wit met grijze puntjes
+  const veer = cached('vlVeer', () => new THREE.CircleGeometry(1, 10).scale(0.5, 0.16, 1).rotateX(-Math.PI / 2 + 0.35).translate(0.5, 0, 0));
+  const wit = cached('vlVeerWit', () => new THREE.MeshLambertMaterial({ color: '#f6f4ef', side: THREE.DoubleSide }));
+  const grijs = cached('vlVeerGrijs', () => new THREE.MeshLambertMaterial({ color: '#c9ccd4', side: THREE.DoubleSide }));
+  const oren = [-1, 1].map((sx) => {
+    const piv = new THREE.Group(); piv.position.set(sx * 0.2, 0.04, 0); piv.scale.set(sx * 1.9, 1.9, 1.9); g.add(piv);
+    piv.add(mesh(cached('vlVleugelBasis', () => new THREE.CircleGeometry(1, 12).scale(0.3, 0.2, 1).rotateX(-Math.PI / 2).translate(0.25, 0.01, 0)), huid)); // het oor zit er nog in
+    for (let i = 0; i < 6; i++) {
+      const v = new THREE.Mesh(veer, i % 2 ? grijs : wit);
+      v.position.set(0.12, 0.004 * i, -0.06 + i * 0.055); v.rotation.y = -0.55 + i * 0.2; v.scale.setScalar(0.8 + (i < 3 ? i * 0.15 : (5 - i) * 0.15) + 0.2);
+      piv.add(v);
+    }
+    return piv;
+  });
+  void oorGeo; void binnenGeo; void roze;
   const nitro = new THREE.Group(); nitro.position.set(0, 0.05, 0.3);
   nitro.add(mesh(cylG(0.09, 0.09, 0.4, 8).rotateX(Math.PI / 2), M('#c8202b')));
   const vlam = mesh(coneG(0.08, 0.35, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb02e' }), 0, 0, 0.36); nitro.add(vlam);
