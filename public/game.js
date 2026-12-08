@@ -558,7 +558,9 @@ function singBio() {
 // muziek: één afspeler die van nummer wisselt. Vroeger streamden alle nummers tegelijk op volume 0:
 // dat kost veel en browsers leggen zulke streams soms stil, waardoor de muziek ineens wegviel.
 // alle muziek is van Jessegrill: menu (ook het verhaal), winkel, intro bij elke start en daarna het spelnummer
-const music = { menu: 'audio/menu.mp3', shop: 'audio/shop.mp3', intro: 'audio/intro.mp3', game: 'audio/game.mp3', school: 'audio/schooltijd.mp3' };
+// in de kerstperiode Jesse's nummers met sleebellen erin gemixt (op de tellen gelegd en gestemd, zie audio/kerst)
+const MUZ = SEIZOEN === 'kerst' ? 'audio/kerst/' : 'audio/';
+const music = { menu: MUZ + 'menu.mp3', shop: MUZ + 'shop.mp3', intro: MUZ + 'intro.mp3', game: MUZ + 'game.mp3', school: 'audio/schooltijd.mp3' };
 const musicEl = new Audio(), musicGain = {}, musicPos = {};
 let musicCur = null, musicLoaded = null, introKlaar = false, inPotje = false;
 musicEl.loop = true; musicEl.preload = 'auto'; musicEl.crossOrigin = 'anonymous';
@@ -589,7 +591,7 @@ const tempoBuffer = (st) => (st === 100 ? musicBuf.game : tempoBuf[st]);
 function laadTempo(st) {
   if (st === 100 || tempoBuf[st] || tempoLaadt[st]) return;
   tempoLaadt[st] = true;
-  fetch(`audio/tempo/game-${st}.mp3`).then((r) => r.arrayBuffer()).then((d) => new Promise((ok, nee) => ac.decodeAudioData(d, ok, nee))).then((b) => { tempoBuf[st] = randStil(b); }).catch(() => {}).finally(() => { tempoLaadt[st] = false; });
+  fetch(`${MUZ}tempo/game-${st}.mp3`).then((r) => r.arrayBuffer()).then((d) => new Promise((ok, nee) => ac.decodeAudioData(d, ok, nee))).then((b) => { tempoBuf[st] = randStil(b); }).catch(() => {}).finally(() => { tempoLaadt[st] = false; });
   // alleen de stappen rond de huidige bewaren (geheugen)
   for (const k of Object.keys(tempoBuf)) if (Math.abs(k - st) > 10 && +k !== tempoNu) delete tempoBuf[k];
 }
@@ -661,19 +663,7 @@ function musicInit() {
   musicGain.main = g;
   if (recDest) g.connect(recDest);
   laadMuziekBuffers();
-  if (SEIZOEN === 'kerst') kerstBellen();
   musicSwitch('menu'); // binnen de eerste klik starten: daarna mag deze afspeler altijd (ook op iPhone)
-}
-// kerst: een laag sleebellen onder alle muziek, via dezelfde volumeknop (en stil als er geen muziek is)
-const KERSTBELLEN_VOL = 0.9;
-async function kerstBellen() {
-  try {
-    const buf = await ac.decodeAudioData(await (await fetch('audio/kerstbellen.mp3')).arrayBuffer());
-    const src = ac.createBufferSource(), g = ac.createGain();
-    src.buffer = buf; src.loop = true; g.gain.value = KERSTBELLEN_VOL;
-    src.connect(g).connect(musicGain.main);
-    src.start();
-  } catch (e) { /* dan zonder bellen */ }
 }
 function musicKick() { if (musicCur && !speeltBuf() && musicEl.paused) musicEl.play().catch(() => {}); }
 const MUSIC_VOL = 0.45;
@@ -12570,6 +12560,7 @@ const SPEAK_MAP = { hup: 'hup', 'go nederland': 'gonl', 'die beker is van ons': 
 // =====================================================================
 {
   const files = ['img/menu-bg.jpg', 'img/jens-face.png', 'icons/icon-512.png', 'audio/menu.mp3', 'audio/intro.mp3', 'audio/game.mp3', 'audio/shop.mp3', 'audio/dbivo.mp3', 'audio/gameover.mp3'];
+  for (let i = 0; i < files.length; i++) if (/^audio\/(menu|intro|game|shop)\.mp3$/.test(files[i])) files[i] = files[i].replace('audio/', MUZ); // kerstversies
   let done = 0;
   const bar = $('#splashBar'), press = $('#start .press');
   press.style.visibility = 'hidden';
