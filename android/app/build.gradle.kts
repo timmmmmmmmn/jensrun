@@ -26,7 +26,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = buildNumber
-        versionName = "2.0.$buildNumber"
+        versionName = if (buildNumber <= 122) "3.0" else "3.0.${buildNumber - 122}"
     }
 
     signingConfigs {

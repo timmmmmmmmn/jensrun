@@ -757,7 +757,21 @@ function speak(text) {
 // 15 bit met een bayer-dither en de mist loopt in banden. Grote vlakken die je scheef ziet (gevels)
 // krijgen PSX_PERSP: daar wordt de texture wel recht getekend, anders zwemmen de ramen over de gevel.
 // Op Ultra (hd.js) blijft dit allemaal weg.
-if (!HD) {
+// Jens Run 3.0: standaard een strakke look (geen wiebelende hoekpunten, geen ruis, vloeiende mist, zachte kleurgrading).
+// Die is ook lichter voor zwakke apparaten. De echte PS1-look blijft als instelling 'PS1'.
+const RETRO = save.set?.quality === 'ps1';
+document.documentElement.classList.toggle('retro', RETRO);
+if (!HD && !RETRO) {
+  const C = THREE.ShaderChunk;
+  C.dithering_fragment += `
+  {
+    vec3 c = gl_FragColor.rgb;
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    c = clamp(mix(vec3(l), c, 1.12), 0.0, 1.0);
+    gl_FragColor.rgb = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
+  }`;
+}
+if (!HD && RETRO) {
   const C = THREE.ShaderChunk;
   const affine = `
 #ifdef USE_MAP
@@ -813,6 +827,8 @@ if (!HD) {
   const sp = THREE.ShaderLib.sprite;
   sp.vertexShader = sp.vertexShader.replace('#include <logdepthbuf_vertex>', affine + '\n#include <logdepthbuf_vertex>');
   sp.fragmentShader = sp.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>' + dither);
+}
+if (!HD) {
   // Gouraud: al het licht in de vertex shader, plus 'gebakken' schaduw onderaan muren en mensen
   const L = THREE.ShaderLib.lambert;
   L.vertexShader = L.vertexShader
@@ -863,7 +879,7 @@ if (!HD) {
 }
 const QUALITY = { ps1: 224, normaal: 360, scherp: 540, ultra: 2160 };
 if (!save.set.quality || save.set.quality === 'normaal') save.set.quality = 'auto';
-const AUTO_STEPS = [240, 288, 360, 432];
+const AUTO_STEPS = RETRO ? [240, 288, 360, 432] : [288, 360, 432, 540];
 // zwakke apparaten (weinig kernen of geheugen) beginnen lager
 const weakDevice = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 8) <= 4;
 let autoIdx = weakDevice || isIPod ? 0 : 2;
@@ -1071,8 +1087,8 @@ function psxTex(t) {
   t.colorSpace = THREE.SRGBColorSpace;
   if (HD) return hdTex(t);
   t.magFilter = THREE.NearestFilter;
-  // geen wazige overgangen, maar op afstand ook geen geflikker
-  t.minFilter = THREE.NearestMipmapNearestFilter;
+  // geen wazige overgangen, maar op afstand ook geen geflikker (3.0: in de verte zacht overvloeien)
+  t.minFilter = RETRO ? THREE.NearestMipmapNearestFilter : THREE.LinearMipmapNearestFilter;
   t.generateMipmaps = true;
   return t;
 }
@@ -5557,6 +5573,8 @@ renderer.setAnimationLoop(() => {
     } else pose(jens, deathReason === 'gat' || deathReason === 'gepakt' ? 'grabbed' : 'idle', dt);
     moveWorld(0, dt);
   }
+  if (state === 'menu' && SEIZOEN === 'oudnieuw') updateFireworks(dt, 0); // oud en nieuw: ook in het menu knalt het
+  updateVliegHoofd(dt);
   if (state !== 'paused') {
     updateChaser(dt, state === 'run');
     if (schoolRent() && chaser()) chaser().root.visible = false;
@@ -5564,10 +5582,7 @@ renderer.setAnimationLoop(() => {
     updWild(dt);
   }
   updateLiveLoop(dt);
-  if (state === 'menu' && SEIZOEN === 'oudnieuw') updateFireworks(dt, 0); // oud en nieuw: ook in het menu knalt het
   updateCamera(dt);
-  updateVliegHoofd(dt);
-  if (window.__camHook) window.__camHook(camera, dt); // voor screenshots
   if ((hudTick += dt) >= 0.1) { hudTick = 0; updateHud(); }
   updateMusic(dt);
   pollPad();
@@ -5582,6 +5597,7 @@ renderer.setAnimationLoop(() => {
     const blijft = new Set([plusWinkel, jens.root, pet, chaser()?.root, winkelShane?.root]);
     for (const c of scene.children) if (c.visible && !c.isLight && !blijft.has(c)) { c.visible = false; verborgen.push(c); }
   }
+  if (window.__camHook) window.__camHook(camera, dt); // voor screenshots
   const [rs, rc] = state === 'mini' && mini.scene ? [mini.scene, mini.cam] : [scene, camera];
   if (HD) hdRender(renderer, rs, rc); else renderer.render(rs, rc);
   for (const c of verborgen) c.visible = true;
@@ -5639,7 +5655,7 @@ function renderModes() {
   $('#fmModeImg').style.backgroundImage = `url(${MODE_IMG(mode)})`;
 }
 // ---------- hoofdmenu: seizoen linksboven, nieuws rechts, zwevende vensters ----------
-const FM_NEWS_BASIS = [{ id: 'v2', title: 'Jens Run 2.0 is er!', body: 'Echte PS1-graphics, de KNVB-beker om te verzamelen, Asbest-modus, de lerarenkamer, nieuwe spullen voor De Hub en Omroep Gelderland die je overal achterna rent.\n\nVeel plezier en laat je niet pakken.', img: 'icons/icon-512.png' }];
+const FM_NEWS_BASIS = [{ id: 'v3', title: 'Jens Run 3.0 is er!', body: 'Nieuwe modus My Flying Jens: Jens is alleen nog een hoofd en vliegt met z\'n oren. Rennen, Asbest en My Flying Jens staan bovenaan, de rest vind je onder Extra.\n\nVerder: Colijn zijn crossfiets met schansen, het hartje-appje (30 seconden een extra leven), klimaatactivisten die zich vastlijmen, upgrades in de lerarenkamer, afrekenen met BuckMe (pas op voor de steekproef), de Kerstman, Geert Wilders, de quarterzip, Rob Jetten als maatje, 12 nieuwe prestaties, de reclame Visit Hatert en een strakkere look die ook op oudere telefoons soepel loopt.\n\nTot 27 december staat alles in kerstsfeer, daarna knalt het met oud en nieuw.', img: 'icons/icon-512.png' }];
 let fmNews = FM_NEWS_BASIS, fmNewsI = 0, fmNewsT = null;
 function renderFm() {
   const p = passState(), lvl = Math.min(PASS_TIERS, Math.floor(p.xp / PASS_XP));
@@ -11490,6 +11506,19 @@ function pollPad() {
 if (!save.stats) save.stats = {};
 if (!save.ach) save.ach = {};
 const ACH = [
+  // Jens Run 3.0
+  { id: 'crossfiets', icon: '🚲', name: 'Colijn z\'n fiets', desc: 'Rijd op Colijn zijn crossfiets', test: (s) => s.crossfiets >= 1 },
+  { id: 'schansen', icon: '🚀', name: 'Send it', desc: 'Vlieg over 10 schansen', test: (s) => s.schansen >= 10 },
+  { id: 'hartgered', icon: '❤', name: 'Gered door de liefde', desc: 'Laat je redden door een hartje', test: (s) => s.hartgered >= 1 },
+  { id: 'hartjes', icon: '📲', name: 'Populair', desc: 'Krijg 10 appjes met een hartje', test: (s) => s.hartjes >= 10 },
+  { id: 'klimaat', icon: '🌍', name: 'Lijmpot', desc: 'Spring 10 keer over de klimaatactivisten', test: (s) => s.klimaat >= 10 },
+  { id: 'steekproef', icon: '🛂', name: 'Betrapt', desc: 'Krijg een steekproefcontrole in de PLUS', test: (s) => s.steekproef >= 1 },
+  { id: 'gebuckt', icon: '💰', name: 'Gebuckt', desc: 'Reken af met BuckMe', test: (s) => s.gebuckt >= 1 },
+  { id: 'vliegend', icon: '✈', name: 'Vliegend hoofd', desc: 'Haal 5.000 punten in My Flying Jens', test: () => (save.best.vliegen || 0) >= 5000 },
+  { id: 'flappen', icon: '🔊', name: 'Oorverdovend', desc: 'Flap 1.000 keer met je oren', test: (s) => s.flappen >= 1000 },
+  { id: 'luchtruim', icon: '🛡', name: 'Luchtverkeersleider', desc: 'Ontwijk 50 dingen in de lucht', test: (s) => s.luchtontweken >= 50 },
+  { id: 'lkupgrade', icon: '🚪', name: 'Leraar van het jaar', desc: 'Koop een upgrade in de lerarenkamer', test: (s) => s.lkupgrade >= 1 },
+  { id: 'kerstman', icon: '🎄', name: 'Ho ho ho', desc: 'Koop het Kerstmanpak in de PLUS', test: () => !!save.owned['outfit:kerst'] },
   { id: 'kruisje', icon: '✚', name: 'Vierdaagsekruisje', desc: 'Loop alle vier de dagen van de Vierdaagse', test: () => !!save.story.v4d4?.cleared },
   { id: 'europaleague', icon: '🏆', name: 'Europa League', desc: 'Win de Europa League met NEC in de Goffert', test: () => !!save.story.efinale?.cleared },
   { id: 'eerste', icon: '👟', name: 'Eerste rondje', desc: 'Speel je eerste potje', test: (s) => s.games >= 1 },
