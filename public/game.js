@@ -15762,8 +15762,9 @@ function vlBlok(z0, wijk, eerste) {
   const add = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; };
   // grond: gras, een weg met strepen en stoepen
   add(mesh(box(240, 0.1, VL_BLOK), M(wijk.gras), 0, -0.05, 0), 0, -0.05, -VL_BLOK / 2);
-  add(mesh(box(ROAD_W, 0.04, VL_BLOK), M('#4d5056'), 0, 0, 0), 0, 0.01, -VL_BLOK / 2);
-  for (let i = 0; i < 4; i++) add(mesh(box(0.15, 0.05, 4), M('#e8e8e8')), 0, 0.03, -5 - i * 10);
+  // lagen ruim boven elkaar, anders flikkeren ze door elkaar heen (z-fighting)
+  add(mesh(box(ROAD_W, 0.1, VL_BLOK), M('#4d5056'), 0, 0, 0), 0, 0.04, -VL_BLOK / 2);
+  for (let i = 0; i < 4; i++) add(mesh(box(0.15, 0.04, 4), M('#e8e8e8')), 0, 0.1, -5 - i * 10);
   for (const sx of [-1, 1]) add(mesh(box(2.6, 0.18, VL_BLOK), M('#b9b3a8')), sx * (ROAD_W / 2 + 1.3), 0.09, -VL_BLOK / 2);
   if (wijk.park) {
     for (let i = 0; i < 16; i++) {
@@ -15771,12 +15772,12 @@ function vlBlok(z0, wijk, eerste) {
       const t = new THREE.Group(); t.add(mesh(cylG(0.25, 0.3, 2.6, 6), M('#6b4a2e'), 0, 1.3, 0)); t.add(mesh(sphG(1.6, 8, 6), M(pick(['#2f7a3a', '#3b8a3e', '#28663a'])), 0, 3.8, 0)); t.add(mesh(sphG(1.1, 8, 6), M('#3f9446'), 0.7, 4.6, 0.3));
       t.scale.setScalar(s); add(t, x, 0, z);
     }
-    if (Math.random() < 0.5) add(mesh(cylG(6, 6, 0.06, 18), M('#4a8ab8'), 0, 0, 0), pick([-1, 1]) * 22, 0.05, -20); // vijver
+    if (Math.random() < 0.5) add(mesh(cylG(6, 6, 0.1, 18), M('#4a8ab8'), 0, 0, 0), pick([-1, 1]) * 22, 0.06, -20); // vijver
   } else {
     // huizen aan beide kanten, dicht op elkaar, met lantaarns, auto's en bomen
     for (const sx of [-1, 1]) {
       if (wijk.rivier && sx > 0) {
-        add(mesh(box(60, 0.05, VL_BLOK), M('#3f6f99')), 36, -0.2, -VL_BLOK / 2); // de Waal
+        add(mesh(box(60, 0.1, VL_BLOK), M('#3f6f99')), 36, 0.06, -VL_BLOK / 2); // de Waal
         add(mesh(box(1.2, 1.1, VL_BLOK), M('#8a8478')), 6.4, 0.5, -VL_BLOK / 2); // kademuur
         if (Math.random() < 0.6) { const boot = new THREE.Group(); boot.add(mesh(box(4, 1.4, 16), M(pick(['#1b1b1b', '#7a1f1f', '#1f3f6f'])), 0, 0.5, 0)); boot.add(mesh(box(3.4, 1.6, 4), M('#f2f2f2'), 0, 1.9, 5)); add(boot, rand(16, 40), 0, -rand(5, 35)); }
         continue;
@@ -15827,8 +15828,13 @@ function vlBlok(z0, wijk, eerste) {
   }
   g.position.z = z0;
   const m = mergeStatic(g);
-  m.traverse((o) => { o.layers?.set(0); });
+  m.traverse((o) => { o.layers?.set(0); if (o.isMesh) o.material = vlRecht(o.material); });
   return m;
+}
+// grote vlakken: textures recht tekenen (PSX_PERSP), anders zwemmen ze door de PS1-shader
+function vlRecht(m) {
+  if (Array.isArray(m) || m.defines?.PSX_PERSP !== undefined) return m;
+  return cached('vlRecht' + m.uuid, () => { const c = m.clone(); c.defines = { ...(m.defines || {}), PSX_PERSP: '' }; return markShared(c); });
 }
 const vlWolkMat = () => cached('vlWolk', () => new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#9aa4b0', transparent: true, opacity: 0.85 }));
 const VL_DINGEN = {
@@ -15847,7 +15853,8 @@ MINI.vliegen = {
     const st = mini.s = { fase: 'winkel', t: 0, hoek: 0.6, kracht: 0.5, pos: new THREE.Vector3(0, 2.4, 0), v: new THREE.Vector3(), dist: 0, bekers: 0, nitro: 0, stuiters: 0,
       dingen: [], volgende: 30, blokken: [], blokZ: 20, wolken: [], rol: false, wijk: null };
     // eindeloos gras tot aan de horizon (reist met de camera mee)
-    st.grond = mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), M('#6a9450'), 0, -0.12, 0); sc.add(st.grond);
+    st.grond = mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), vlRecht(M('#6a9450')), 0, -0.4, 0); sc.add(st.grond);
+    mini.cam.near = 0.5; mini.cam.updateProjectionMatrix(); // meer diepte-precisie in de verte
     for (let i = 0; i < 7; i++) this.nieuwBlok();
     // wolken om doorheen te vliegen
     for (let i = 0; i < 14; i++) { const w = new THREE.Group(); for (let k = 0; k < 4; k++) w.add(mesh(sphG(rand(2.5, 4.5), 8, 6), vlWolkMat(), rand(-4, 4), rand(-1, 1), rand(-2, 2))); w.position.set(rand(-40, 40), rand(22, 40), -rand(0, 240)); sc.add(w); st.wolken.push(w); }
@@ -16046,7 +16053,7 @@ MINI.vliegen = {
       mini.score = Math.floor(st.dist) + st.bekers * 10;
       if ((st.hudT = (st.hudT || 0) - dt) <= 0) { st.hudT = 0.1; this.hud(); }
     }
-    st.grond.position.set(c.position.x, -0.12, c.position.z);
+    st.grond.position.set(c.position.x, -0.4, c.position.z);
     const tp = _pv.set(st.pos.x * 0.7, st.pos.y + 2.6 + Math.min(4, st.pos.y * 0.1), st.pos.z + 7.5);
     c.position.lerp(tp, Math.min(1, dt * 5));
     c.lookAt(st.pos.x, st.pos.y + 0.6, st.pos.z - 10);
