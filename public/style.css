@@ -1454,3 +1454,36 @@ p { font-weight: 500; font-size: 17px; line-height: 1.35; }
 .plus-reclame { border: 0; border-radius: 999px; padding: 6px 12px; font: 700 15px Barlow, sans-serif; background: linear-gradient(#7dff6a, #2bb673); color: #06301a; cursor: pointer; white-space: nowrap; box-shadow: 0 3px 0 #17703f; }
 .plus-reclame:active { transform: translateY(2px); box-shadow: 0 1px 0 #17703f; }
 #kassaReclame { width: 100%; margin-top: 10px; background: linear-gradient(#7dff6a, #2bb673); color: #06301a; }
+
+/* ---------- seizoen: kerst (t/m 26 december) en oud en nieuw (27 december t/m 2 januari) ---------- */
+html.kerst #menu.fm::before, html.oudnieuw #menu.fm::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+}
+html.kerst #menu.fm::before {
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, #fff 50%, transparent 51%), radial-gradient(3px 3px at 90px 110px, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 160px 60px, rgba(255,255,255,.8) 50%, transparent 51%), radial-gradient(3px 3px at 230px 170px, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 60px 200px, rgba(255,255,255,.7) 50%, transparent 51%), radial-gradient(4px 4px at 200px 240px, rgba(255,255,255,.9) 50%, transparent 51%);
+  background-size: 260px 260px;
+  animation: jr-sneeuw 9s linear infinite;
+  opacity: .8;
+}
+@keyframes jr-sneeuw { from { background-position: 0 0; } to { background-position: 40px 260px; } }
+/* kerstlampjes onder de bovenbalk */
+html.kerst #menu.fm .fm-top { position: relative; }
+html.kerst #menu.fm .fm-top::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -14px; height: 16px; pointer-events: none;
+  background:
+    radial-gradient(circle at 12px 9px, #ff3b3b 0 4px, transparent 5px) 0 0 / 96px 16px repeat-x,
+    radial-gradient(circle at 36px 11px, #ffd23f 0 4px, transparent 5px) 0 0 / 96px 16px repeat-x,
+    radial-gradient(circle at 60px 9px, #3bff6a 0 4px, transparent 5px) 0 0 / 96px 16px repeat-x,
+    radial-gradient(circle at 84px 11px, #4dd2ff 0 4px, transparent 5px) 0 0 / 96px 16px repeat-x;
+  filter: drop-shadow(0 0 4px rgba(255,240,180,.9));
+  animation: jr-lampjes 1.6s steps(2) infinite;
+}
+@keyframes jr-lampjes { 50% { filter: drop-shadow(0 0 1px rgba(255,240,180,.4)) brightness(.6); } }
+html.oudnieuw #menu.fm::before {
+  background: radial-gradient(ellipse at 50% 0%, rgba(255,190,60,.18), transparent 60%);
+  animation: jr-knal 1.3s ease-out infinite;
+}
+@keyframes jr-knal { 0%, 100% { opacity: .2; } 8% { opacity: 1; } }
