@@ -3649,6 +3649,39 @@ function hartRedt(reason) {
   toast('❤️ GERED DOOR HET HARTJE!', 1.6);
   bubble(jens.head, 'Dankjewel ❤️', 'shout', 1.2, 0.5);
 }
+// =====================================================================
+//  SCHANSEN: alleen als je op Colijn zijn crossfiets zit liggen ze over de hele weg
+// =====================================================================
+function makeSchans() {
+  const g = new THREE.Group();
+  const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(3.2, 0), new THREE.Vector2(3.2, 1.05), new THREE.Vector2(2.6, 1.05)]);
+  const geo = cached('schansGeo', () => new THREE.ExtrudeGeometry(sh, { depth: ROAD_W - 0.4, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-(ROAD_W - 0.4) / 2, 0, 1.6));
+  const hout = cached('schansHout', () => new THREE.MeshLambertMaterial({ map: canvasTex(64, 64, (x) => {
+    for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#b8834a' : '#a3713c'; x.fillRect(0, i * 8, 64, 8); x.fillStyle = 'rgba(60,30,10,.4)'; x.fillRect(0, i * 8, 64, 1); }
+    x.fillStyle = '#ffd23f'; for (let i = 0; i < 64; i += 16) x.fillRect(i, 0, 8, 4);
+  }) }));
+  g.add(mesh(geo, hout));
+  // pijlen op de schans en vlaggetjes opzij
+  for (const sx of [-1, 1]) { g.add(mesh(box(0.06, 1.8, 0.06), M('#ddd'), sx * (ROAD_W / 2 - 0.1), 0.9, -1.4)); g.add(mesh(box(0.5, 0.3, 0.02), M(sx < 0 ? '#ff7a1a' : '#1f7a3a'), sx * (ROAD_W / 2 - 0.35), 1.65, -1.4)); }
+  return g;
+}
+function spawnSchans(z) {
+  addObj('schans', makeSchans(), 0, z, ROAD_W, 3.2, 1.05);
+  // bekers hoog in de lucht, precies waar je na de schans langs vliegt
+  const lane = Math.floor(Math.random() * 3);
+  for (let i = 0; i < 7; i++) { const t = i / 6; addObj('beker', coinProxy(), LANES[lane], z - 6 - i * 3.2, 0, 0, 0, { y: 1.2 + Math.sin(t * Math.PI) * 2.6 }); }
+}
+function schansSprong() {
+  player.vy = 12.5; player.grounded = false; player.slideT = 0;
+  const air = (2 * player.vy) / 26;
+  schansFlip = Math.random() < 0.55 ? { t: 0, dur: air * 0.85 } : null;
+  const pts = (schansFlip ? 150 : 100) * scoreMult();
+  score += pts;
+  recordStat('schansen', 1);
+  runPop(`${schansFlip ? '🚵 BACKFLIP' : '🚀 SCHANS'}! +${pts}`, 'good');
+  sfx.power(); buzz(30); shakeT = 0.12;
+  if (Math.random() < 0.4) bubble(jens.head, pick(['WOOOO!', 'Colijn kijk dan!', 'SEND IT', 'Voor Colijn!']), 'shout', 1.2, 0.5);
+}
 function spawnRow(z) {
   if (curLevel) { spawnLevelRow(z); return; }
   if (jacht?.rol === 'shane') { if (Math.random() < 0.6) spawnCoinsLine(Math.floor(Math.random() * 3), z); return; } // Shane: vrije baan, alleen bekers
@@ -3672,6 +3705,9 @@ function spawnRow(z) {
     addObj('gat', makeHole(ROAD_W - 0.4, 2.8), 0, z, ROAD_W, 2.8, 0);
     for (const s of [-1, 1]) { const c = makeCone(); c.position.set(s * (ROAD_W / 2 + 0.4), 0.14, z); addObj('deco', c, s * (ROAD_W / 2 + 0.4), z, 0, 0, 0, { y: 0.14 }); }
     if (Math.random() < 0.7) spawnCoinsArc(Math.floor(Math.random() * 3), z);
+  } else if (fietsCross && fietsT > 2.5 && ahead > nextSchans && !indoor) {
+    nextSchans = ahead + rand(70, 120);
+    spawnSchans(z);
   } else if (!early && ahead > nextKlimaat && !jacht) {
     nextKlimaat = ahead + rand(550, 950);
     spawnKlimaat(z);
@@ -3865,7 +3901,7 @@ function updateHud() {
   if (wkT > 0) html += `<div class="power wk"><span>🏆 De WK beker: 2× bekers</span><div class="bar"><i style="width:${Math.round((wkT / 10) * 100)}%"></i></div></div>`;
   if (sjaalT > 0) html += `<div class="power"><span>🧣 NEC-sjaal – bekermagneet</span><div class="bar"><i style="width:${Math.round((sjaalT / SJAAL_TIME) * 100)}%"></i></div></div>`;
   if (hartT > 0) html += `<div class="power hart"><span>❤️ Extra leven · ${Math.ceil(hartT)} s</span><div class="bar"><i style="width:${Math.round((hartT / HART_TIJD) * 100)}%"></i></div></div>`;
-  if (fietsT > 0) html += `<div class="power"><span>🚲 Fiets – 2× snel, halve schade</span><div class="bar"><i style="width:${Math.round((fietsT / fietsMax) * 100)}%"></i></div></div>`;
+  if (fietsT > 0) html += `<div class="power"><span>${fietsCross ? '🚵 Crossfiets – schansen, kwart schade' : '🚲 Fiets – 2× snel, halve schade'}</span><div class="bar"><i style="width:${Math.round((fietsT / fietsMax) * 100)}%"></i></div></div>`;
   if (kruiwagenT > 0) html += `<div class="power"><span>🛒 Kruiwagens – bekerregen</span><div class="bar"><i style="width:${Math.round((kruiwagenT / KRUIWAGEN_TIME) * 100)}%"></i></div></div>`;
   if (darkoT > 0) html += `<div class="power"><span>⚽ Darko – trapt alles uit de weg</span><div class="bar"><i style="width:${Math.round((darkoT / DARKO_TIME) * 100)}%"></i></div></div>`;
   if (brommerT > 0) html += `<div class="power"><span>🛵 Brommer – onaantastbaar</span><div class="bar"><i style="width:${Math.round((brommerT / BROMMER_TIME) * 100)}%"></i></div></div>`;
@@ -4071,9 +4107,9 @@ function stumble(o) {
   if (jacht) { jachtVal(1.1); return; }
   if (indoor) { invulnT = 0.5; baseSpeed *= 0.97; return; } // binnen is de achtervolger er niet
   if (fietsT > 0) {
-    // op de fiets telt elke klap maar half
-    fietsDmg += 0.5;
-    if (fietsDmg < 1) { invulnT = 0.7; note('🚲 Klap op de fiets: halve schade'); return; }
+    // op de fiets telt elke klap maar half, op de crossfiets maar een kwart
+    fietsDmg += fietsCross ? 0.25 : 0.5;
+    if (fietsDmg < 1) { invulnT = 0.7; note(fietsCross ? '🚵 Klap op de crossfiets: kwart schade' : '🚲 Klap op de fiets: halve schade'); return; }
     fietsDmg = 0;
   }
   if (seg?.active) { invulnT = 0.6; baseSpeed *= 0.97; return; }
@@ -4837,6 +4873,7 @@ function collide() {
     if (o.kind === 'schat') { if (Math.abs(px - o.x) < 0.9 && dz < 0.9 && Math.abs(py + 0.9 - o.y) < 1.2) collectSchat(o); continue; }
     if (o.kind === 'kaart') { if (Math.abs(px - o.x) < 1.0 && dz < 1.0) collectKaart(o); continue; }
     if (o.kind === 'fork') continue;
+    if (o.kind === 'schans') { if (!o.used && dz < 1.3 && py < 0.7) { o.used = true; schansSprong(); } continue; }
     if (o.kind === 'deco' || o.kind === 'sign' || o.kind === 'landmark') continue;
     // op het moment dat je de deur passeert (niet 'precies raakt': met een trage frame sprong je er soms overheen)
     if (o.kind === 'lkdeur') { if (!o.used && o.z > -0.8) { o.used = true; if (px > LANES[1] + 0.9) { enterLk(); return; } } continue; }
@@ -5227,6 +5264,12 @@ function updateRun(dt) {
   } else if (fietsT > 0 || indoor) {
     pose(jens, fietsT > 0 ? 'bikefilm' : 'bike', dt, clamp(speed / 12, 0.9, 1.7));
     for (const w of jensBike.userData.wheels) w.rotation.x -= m / 0.34;
+    if (schansFlip) {
+      schansFlip.t += dt;
+      const k = schansFlip.t / schansFlip.dur;
+      jens.root.rotation.x = k < 1 ? -k * Math.PI * 2 : 0;
+      if (k >= 1 || (player.grounded && schansFlip.t > 0.25)) { jens.root.rotation.x = 0; schansFlip = null; }
+    }
     if (fietsT > 0) {
       fietsT -= dt;
       if (fietsT <= 0) { stopFiets(); invulnT = Math.max(invulnT, 1.2); bubble(jens.head, 'Klaar met fietsen!', 'shout', 1, 0.5); }
@@ -6929,7 +6972,7 @@ function spawnReporter(z) {
   } });
 }
 // ---------- foodtruck Quality Truk'i Pan: gooit Curaçaose specialiteiten naar Jens ----------
-var nextTruck = 400, nextKlimaat = 600, nextHart = 900;
+var nextTruck = 400, nextKlimaat = 600, nextHart = 900, nextSchans = 0;
 let truckSideTex = null, truckSignTex = null;
 function makeTruck() {
   const g = new THREE.Group();
@@ -8225,6 +8268,45 @@ let fietsT = 0, fietsMax = 1, fietsBag = [], voiceSrc = null, voiceUntil = 0, vo
 const jensBike = makeBike('#c8202b');
 jensBike.visible = false;
 jens.root.add(jensBike);
+// Colijn zijn crossfiets: noppenbanden, verende voorvork, nummerbord. 1 op de 4 fietsen is deze.
+function makeCrossBike() {
+  const g = new THREE.Group();
+  const frame = M('#1f7a3a'), oranje = M('#ff7a1a'), black = M('#161616'), chrome = M('#c9ccd1');
+  const wielen = [];
+  for (const z of [-0.6, 0.6]) {
+    const w = new THREE.Group(); w.position.set(0, 0.38, z); g.add(w);
+    w.add(mesh(cached('crossBand', () => torG(0.32, 0.075, 6, 18).rotateY(Math.PI / 2)), black));
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, n = mesh(box(0.17, 0.05, 0.05), black, 0, Math.cos(a) * 0.4, Math.sin(a) * 0.4); n.rotation.x = -a; w.add(n); } // noppen
+    w.add(mesh(cached('crossNaaf', () => cylG(0.05, 0.05, 0.12, 6).rotateZ(Math.PI / 2)), chrome));
+    wielen.push(w);
+  }
+  const bar = (len, x, y, z, rx, mat = frame, d = 0.08) => { const m = mesh(box(d, len, d), mat, x, y, z); m.rotation.x = rx; g.add(m); };
+  bar(0.95, 0, 0.7, 0, Math.PI / 2 - 0.25, frame, 0.09);
+  bar(0.62, 0, 0.6, 0.25, -0.45);
+  bar(0.6, 0, 0.56, 0.45, 0.65);
+  for (const sx of [-0.06, 0.06]) { const v = mesh(box(0.05, 0.75, 0.05), chrome, sx, 0.72, -0.52); v.rotation.x = -0.35; g.add(v); } // verende voorvork
+  g.add(mesh(box(0.22, 0.07, 0.32), black, 0, 1.0, 0.24));
+  g.add(mesh(box(0.72, 0.05, 0.05), black, 0, 1.18, -0.66));
+  for (const sx of [-0.36, 0.36]) g.add(mesh(box(0.08, 0.06, 0.08), oranje, sx, 1.18, -0.66));
+  g.add(mesh(box(0.14, 0.04, 0.5), oranje, 0, 0.82, -0.62)); // spatbord
+  const bord = mesh(new THREE.PlaneGeometry(0.34, 0.26), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, map: canvasTex(64, 48, (x) => {
+    x.fillStyle = '#ffd23f'; x.fillRect(0, 0, 64, 48); x.fillStyle = '#111'; x.font = '26px Anton, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('23', 32, 22); x.font = '10px Anton, Impact, sans-serif'; x.fillText('COLIJN', 32, 41);
+  }) }), 0, 1.0, -0.78);
+  bord.rotation.x = 0.2; g.add(bord);
+  g.userData.wheels = wielen;
+  g.visible = false;
+  return g;
+}
+const crossBike = makeCrossBike();
+jensBike.add(crossBike);
+const gewoneWielen = jensBike.userData.wheels;
+let fietsCross = false, schansFlip = null;
+function zetCross(on) {
+  fietsCross = on;
+  for (const c of jensBike.children) c.visible = c === crossBike ? on : !on;
+  jensBike.userData.wheels = on ? crossBike.userData.wheels : gewoneWielen;
+}
 function loadVoices() {
   queueClip('telefoon', 'audio/telefoon.mp3');
   queueClip('bio', 'audio/bio.mp3');
@@ -8282,10 +8364,14 @@ function startFiets() {
   fietsDmg = 0;
   nearT = 0;
   jensBike.visible = true;
-  toast('🚲 FIETS!<small>2× zo snel en halve schade zolang het filmpje duurt</small>', 1.8);
+  zetCross(!indoor && !jacht && Math.random() < 0.25);
+  if (fietsCross) { recordStat('crossfiets', 1); nextSchans = 0; toast('🚵 COLIJN ZIJN CROSSFIETS!<small>Nog minder schade, en over de schansen vliegen</small>', 2); }
+  else toast('🚲 FIETS!<small>2× zo snel en halve schade zolang het filmpje duurt</small>', 1.8);
 }
 function stopFiets() {
   fietsT = 0;
+  if (fietsCross) zetCross(false);
+  schansFlip = null; jens.root.rotation.x = 0;
   jensBike.visible = schoolPhase === 'inside';
   stopVoice();
 }
@@ -16328,4 +16414,4 @@ const ARC = {
   },
 };
 
-window.__jr = { steekproef, buckMe, hartAppje, get hartT() { return hartT; }, spawnKlimaat, fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
+window.__jr = { zetCross, startFiets, spawnSchans, steekproef, buckMe, hartAppje, get hartT() { return hartT; }, spawnKlimaat, fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
