@@ -11627,7 +11627,7 @@ function makeHooligan() {
   return p;
 }
 function startBos() {
-  bos = { kills: 0, spawned: 0, total: 12, t: 0, lev: false };
+  bos = { kills: 0, spawned: 0, total: 12, t: 0, lev: false, levBij: 2 + Math.floor(Math.random() * 9) };
   queueClip('lev', 'audio/lev.mp3');
   fade();
   applyTheme(THEMES.bos);
@@ -11650,37 +11650,37 @@ function makeLev() {
   p.handR.add(blazer);
   return p;
 }
-function spawnLev(z) {
-  const side = Math.random() < 0.5 ? -1 : 1, x = side * (ROAD_W / 2 + 0.9);
+function spawnLev(lane, z) {
+  // staat gewoon in een baan, blazer naar Jens; je moet om hem heen (of hem opblazen)
   const p = makeLev();
-  p.root.rotation.y = side < 0 ? -Math.PI / 2 - 0.3 : Math.PI / 2 + 0.3; // blazer op de weg gericht
-  addObj('deco', p.root, x, z, 0, 0, 0, { y: 0.14, len: 2,
+  addObj('hooligan', p.root, LANES[lane], z, 0.8, 0.6, 1.8, { gen: 'stumble', lev: true,
     upd(o, dt) {
+      if (o.hit) return;
       pose(p, 'idle', dt);
-      if (o.z > -40) { p.armR.rotation.x = 1.3; p.elR.rotation.x = 0.2; }
+      p.armR.rotation.x = 1.3; p.elR.rotation.x = 0.2;
       if (state !== 'run') return;
-      if (!o.geroepen && o.z > -30) { o.geroepen = true; if (!playClip('lev', true)) sfx.toet(); bubble(p.head, '🍂 BLADBLAZER AAN!', 'shout', 1.8); }
-      if (!o.geblazen && o.z > -22) { o.geblazen = true; bladStorm(5.5, -side); }
-      if (o.geblazen && o.z < 2 && Math.random() < (lowFx ? 0.3 : 0.7)) burst(_pv.set(o.x - side * 1.2, 1.2, o.z), 2, 4, bladMats, 1.2);
+      if (!o.geroepen && o.z > -26) { o.geroepen = true; if (!playClip('lev', true)) sfx.toet(); bubble(p.head, '🍂 BLADBLAZER AAN!', 'shout', 1.6); }
+      if (o.geroepen && o.z < -6 && Math.random() < (lowFx ? 0.3 : 0.6)) burst(_pv.set(o.x, 1.2, o.z + 1), 2, 4, bladMats, 0.9);
+      if (!o.geblazen && o.z > -9) { o.geblazen = true; bladStorm(0.7); }
     } });
 }
 const bladMats = ['#c8641e', '#e0a030', '#9a3a14', '#b8862a', '#6e8a2a'].map((c) => new THREE.MeshBasicMaterial({ color: c }));
-// bladeren over het hele scherm: je ziet het bosgevecht een paar seconden slecht
-function bladStorm(dur, dir) {
-  noise(dur * 0.6, 0.18); buzz(50);
+// een vlaag bladeren in je gezicht: heel even, zodat je het merkt maar niet irritant
+function bladStorm(dur, dir = Math.random() < 0.5 ? -1 : 1) {
+  noise(0.35, 0.18); buzz(30);
   const c = document.createElement('canvas'), x = c.getContext('2d');
   const sc = Math.min(1, 900 / Math.max(innerWidth, innerHeight));
   c.width = Math.round(innerWidth * sc); c.height = Math.round(innerHeight * sc);
   c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
   $('#splats').appendChild(c);
   const kl = ['#c8641e', '#e0a030', '#9a3a14', '#b8862a', '#6e8a2a', '#d4521a'];
-  const n = lowFx ? 90 : 170, W2 = c.width, H2 = c.height;
+  const n = lowFx ? 40 : 70, W2 = c.width, H2 = c.height;
   const bl = Array.from({ length: n }, (_, i) => ({ x: Math.random() * W2, y: Math.random() * H2, v: rand(0.5, 1.3) * W2, r: rand(8, 22) * (W2 / 900 + 0.4), rot: rand(0, 6), vr: rand(-8, 8), k: kl[i % kl.length], ph: rand(0, 6) }));
   let t = 0, last = performance.now();
   const tik = (nu) => {
     const dt = Math.min(0.05, (nu - last) / 1000); last = nu;
     if (state === 'run') t += dt;
-    const a = Math.min(1, t * 2.5, (dur - t) * 1.5);
+    const a = Math.min(0.9, t * 10, (dur - t) * 4);
     x.clearRect(0, 0, W2, H2);
     if (a <= 0 && t > 0.5) { c.remove(); return; }
     x.fillStyle = `rgba(110,70,25,${0.22 * a})`; x.fillRect(0, 0, W2, H2);
@@ -11713,7 +11713,7 @@ function spawnHooliganRow(z) {
   }
   bos.spawned += n;
   // halverwege het gevecht komt Lev met z'n bladblazer
-  if (!bos.lev && bos.spawned >= 6) { bos.lev = true; spawnLev(z - 6); }
+  if (!bos.lev && bos.spawned >= bos.levBij) { bos.lev = true; spawnLev(Math.floor(Math.random() * 3), z - 13); }
   if (Math.random() < 0.45) addObj('power', makeSmallNitraat(), LANES[lanes[2]], z, 0, 0, 0, { y: 1.0, type: 'nitraat2' });
   else if (Math.random() < 0.5) spawnCoinsLine(lanes[2], z, 4);
 }
