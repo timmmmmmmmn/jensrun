@@ -11627,7 +11627,8 @@ function makeHooligan() {
   return p;
 }
 function startBos() {
-  bos = { kills: 0, spawned: 0, total: 12, t: 0 };
+  bos = { kills: 0, spawned: 0, total: 12, t: 0, lev: false };
+  queueClip('lev', 'audio/lev.mp3');
   fade();
   applyTheme(THEMES.bos);
   nitraten = Math.max(nitraten, 6); hudNitro = -1;
@@ -11635,6 +11636,67 @@ function startBos() {
   toast('⚔️ BOSGEVECHT!<small>Vitesse-hooligans komen uit het bos · gooi nitraten (E / 🧨)</small>', 2.8);
   sfx.toet(); buzz([60, 40, 60]);
   for (const o of objs) if (o.z < -20 && o.kind !== 'beker') o.dead = true;
+}
+// ---------- Lev (hovenier) duikt midden in het bosgevecht op en blaast alles vol bladeren ----------
+function makeLev() {
+  // redelijk lang, licht krullend bruin haar, groene werkjas van z'n hoveniersbedrijf
+  const p = makePerson({ key: 'lev', skin: '#f2c9a8', hair: '#6a4426', hairStyle: 'lossekrul',
+    shirt: { base: '#2f6b2f', paint(x, side) { x.fillStyle = '#f2c230'; x.fillRect(0, 84, 128, 10); if (side === 'back') text(x, 'LEV', '#f2c230', 34, 56, 'Impact, sans-serif'); } },
+    pants: '#3a3f2a', shoes: '#5a3a22', face: { skin: '#f2c9a8', brow: '#5a3a22' }, scale: [0.95, 1.12, 0.95] });
+  const blazer = new THREE.Group();
+  blazer.add(mesh(box(0.22, 0.2, 0.26), M('#e8781c'), 0, -0.1, 0.05));
+  const buis = mesh(cylG(0.045, 0.06, 0.8, 6), M('#2a2a2a'), 0, -0.25, 0.42); buis.rotation.x = Math.PI / 2; blazer.add(buis);
+  const mond = mesh(cylG(0.07, 0.07, 0.08, 6), M('#e8781c'), 0, -0.25, 0.82); mond.rotation.x = Math.PI / 2; blazer.add(mond);
+  p.handR.add(blazer);
+  return p;
+}
+function spawnLev(z) {
+  const side = Math.random() < 0.5 ? -1 : 1, x = side * (ROAD_W / 2 + 0.9);
+  const p = makeLev();
+  p.root.rotation.y = side < 0 ? -Math.PI / 2 - 0.3 : Math.PI / 2 + 0.3; // blazer op de weg gericht
+  addObj('deco', p.root, x, z, 0, 0, 0, { y: 0.14, len: 2,
+    upd(o, dt) {
+      pose(p, 'idle', dt);
+      if (o.z > -40) { p.armR.rotation.x = 1.3; p.elR.rotation.x = 0.2; }
+      if (state !== 'run') return;
+      if (!o.geroepen && o.z > -30) { o.geroepen = true; if (!playClip('lev', true)) sfx.toet(); bubble(p.head, '🍂 BLADBLAZER AAN!', 'shout', 1.8); }
+      if (!o.geblazen && o.z > -22) { o.geblazen = true; bladStorm(5.5, -side); }
+      if (o.geblazen && o.z < 2 && Math.random() < (lowFx ? 0.3 : 0.7)) burst(_pv.set(o.x - side * 1.2, 1.2, o.z), 2, 4, bladMats, 1.2);
+    } });
+}
+const bladMats = ['#c8641e', '#e0a030', '#9a3a14', '#b8862a', '#6e8a2a'].map((c) => new THREE.MeshBasicMaterial({ color: c }));
+// bladeren over het hele scherm: je ziet het bosgevecht een paar seconden slecht
+function bladStorm(dur, dir) {
+  noise(dur * 0.6, 0.18); buzz(50);
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  const sc = Math.min(1, 900 / Math.max(innerWidth, innerHeight));
+  c.width = Math.round(innerWidth * sc); c.height = Math.round(innerHeight * sc);
+  c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+  $('#splats').appendChild(c);
+  const kl = ['#c8641e', '#e0a030', '#9a3a14', '#b8862a', '#6e8a2a', '#d4521a'];
+  const n = lowFx ? 90 : 170, W2 = c.width, H2 = c.height;
+  const bl = Array.from({ length: n }, (_, i) => ({ x: Math.random() * W2, y: Math.random() * H2, v: rand(0.5, 1.3) * W2, r: rand(8, 22) * (W2 / 900 + 0.4), rot: rand(0, 6), vr: rand(-8, 8), k: kl[i % kl.length], ph: rand(0, 6) }));
+  let t = 0, last = performance.now();
+  const tik = (nu) => {
+    const dt = Math.min(0.05, (nu - last) / 1000); last = nu;
+    if (state === 'run') t += dt;
+    const a = Math.min(1, t * 2.5, (dur - t) * 1.5);
+    x.clearRect(0, 0, W2, H2);
+    if (a <= 0 && t > 0.5) { c.remove(); return; }
+    x.fillStyle = `rgba(110,70,25,${0.22 * a})`; x.fillRect(0, 0, W2, H2);
+    x.globalAlpha = a;
+    for (const b of bl) {
+      if (state === 'run') { b.x += dir * b.v * dt; b.y += Math.sin(t * 3 + b.ph) * 40 * dt; b.rot += b.vr * dt; }
+      if (b.x > W2 + 30) b.x = -30; if (b.x < -30) b.x = W2 + 30;
+      x.save(); x.translate(b.x, b.y); x.rotate(b.rot); x.fillStyle = b.k;
+      x.beginPath(); x.ellipse(0, 0, b.r, b.r * 0.55, 0, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(60,30,10,.55)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(-b.r, 0); x.lineTo(b.r, 0); x.stroke();
+      x.restore();
+    }
+    x.globalAlpha = 1;
+    requestAnimationFrame(tik);
+  };
+  requestAnimationFrame(tik);
 }
 function spawnHooliganRow(z) {
   const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
@@ -11650,6 +11712,8 @@ function spawnHooliganRow(z) {
       } });
   }
   bos.spawned += n;
+  // halverwege het gevecht komt Lev met z'n bladblazer
+  if (!bos.lev && bos.spawned >= 6) { bos.lev = true; spawnLev(z - 6); }
   if (Math.random() < 0.45) addObj('power', makeSmallNitraat(), LANES[lanes[2]], z, 0, 0, 0, { y: 1.0, type: 'nitraat2' });
   else if (Math.random() < 0.5) spawnCoinsLine(lanes[2], z, 4);
 }
@@ -16985,4 +17049,4 @@ const ARC = {
   },
 };
 
-window.__jr = { vlLanceer: () => MINI.vliegen.lanceer(), setMode, newsSeizoen, newsCanvas, newsCtx, LEVELS, prepareLevel, makeJetten, zetCross, startFiets, spawnSchans, steekproef, buckMe, hartAppje, get hartT() { return hartT; }, spawnKlimaat, fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
+window.__jr = { vlLanceer: () => MINI.vliegen.lanceer(), setMode, newsSeizoen, newsCanvas, newsCtx, LEVELS, prepareLevel, makeJetten, zetCross, startFiets, spawnSchans, steekproef, buckMe, hartAppje, get hartT() { return hartT; }, spawnKlimaat, fwInfo: () => [fwShells.length, fwSparks.length, nextShow, state], spawnObstacle, naarPlus, envAfterNight, leaveStart, pakkenAan, cutJens, regie, brein, breinKans, breinDoel, eiland, tegenstanderAf, spawnDarko, startDarkoPower, get darkoT() { return darkoT; }, get jacht() { return jacht; }, get live() { return live; }, jachtPower, camera, jens, player, spawnCoinsLine, renderer, scene, instPools, lkTest() { lkKans = true; }, lkEnter: enterLk, exitSchool, startMini, comboHit, slomo, set scoreTest(v) { score = v; }, get mini() { return mini; }, openArcade, startArcade, get arc() { return arc; }, breakdown() { const c = {}; for (const top of scene.children) { if (!top.visible) continue; let n = 0; top.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) n++; }); const k = top.userData.kind || (objs.find((o) => o.mesh === top)?.kind) || (houses['-1'].concat(houses['1']).some((h) => h.g === top) ? 'huis' : decor.some((d) => d.items.includes(top)) ? 'decor:' + decor.find((d) => d.items.includes(top)).kind : top === jens.root ? 'jens' : feestDecor.some((d) => d.items.includes(top)) ? 'feest' : top.type + (top.children.length ? '' : ':' + (top.geometry?.type || ''))); c[k] = (c[k] || 0) + n; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 18); }, get calls() { return renderer.info.render.calls; }, set themaT(v) { themaT = v; }, get feest() { return feest; }, get snapInfo() { return JSON.stringify({ snapOn, snapDeath, fly: !!deathFly, cls: document.querySelector('#snap').className }); }, startEbos, get ebos() { return ebos; }, verslaggever, spawnTruck, spawnRaam, spawnReporter, splatScreen, spawnJules, spawnLinus, spawnWild, get wild() { return wild; }, get muziek() { return musicCur + (speeltBuf() ? ' (buffer' + (bufNu.game ? ' tempo ' + bufNu.game.step + ' pr ' + bufNu.game.src.playbackRate.value.toFixed(2) : '') + ')' : ''); }, get achtervolger() { return chaser(); }, get dist() { return dist; }, get duizeligT() { return duizeligT; }, openKamer, newsTexts, KOP_TOTAAL, mem: () => ({ ...renderer.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }), progs: () => renderer.info.programs.length, introTest: (i, t) => { NEWS_INTROS[i](newsCtx, t, { head: "BOEM: JENS OPNIEUW GESIGNALEERD OP DE JAVASTRAAT", street: "Javastraat" }); return [NEWS_INTROS.length, newsCanvas.toDataURL()]; }, startSeg, get seg() { return seg; }, openPass, openKrant, playCut, spawnVrienden, fp, klasPeople, kamer, applyLook, applyOutfit, get calls2() { return renderer.info.render.calls; }, openPhoto, startReplay, get replayN() { return replayBuf.length; }, spawnFork, spawnSchat, spawnKaart, spawnPlusToken, set plusToken(v) { plusToken = v; }, get hill() { return hill; }, set nextHill(v) { nextHill = v; }, get dayMix() { return dayMix; }, set sunsetFrom(v) { sunsetFrom = v; }, startBos, spawnLev, get bos() { return bos; }, startWeekly, thisWeek, get lastSnap() { return lastSnap; }, get pet() { return pet; }, setWeather: (w) => { weather = w; seedPrecip(w === 'regen' ? 'regen' : w === 'sneeuw' ? 'sneeuw' : curFeest()?.confetti ? 'confetti' : null); applyLook(phaseT); }, setFeest: (f) => { feest = f; applyFeest(); applyLook(phaseT); }, get combo() { return combo; }, get nearT() { return nearT; }, get speed() { return speed; }, get baseSpeed() { return baseSpeed; }, die: (r) => die(r), kings: () => scene.children.filter((c) => c.userData.isKing).length, setCampaign: (c) => { campaign = c; }, get mult() { return save.mult; }, decor, get score() { return score; }, enterSchool, spawnMontessori, get indoor() { return indoor; }, get fietsT() { return fietsT; }, moveWorld, spawnLandmark, pauseGame, startLevel, openLevels, warp: (n) => { dist += n; }, get tasks() { return tasks; }, get boss() { return boss; }, get takedowns() { return takedowns; }, music, musicGain, get gameover() { return !!gameoverSrc; }, startShow, setNight, objs, shots, vrouw: () => addObj('vrouw', makeVrouw(), 0, -28, 0.8, 0.6, 1.8), act, startRun, activatePower, openShop, get state() { return state; }, save, set god(v) { invulnT = v ? 1e9 : 0; } };
