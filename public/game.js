@@ -9594,7 +9594,10 @@ function spawnVrienden(z) {
 }
 // ---------- Patrick steekt een knetterrotje af in een prullenbak, een mevrouw roept, hij gooit er een terug ----------
 // bewust overdreven: grote knallen, deksel de lucht in, hoge boog over de weg. Hele scène ~2,6 s tot je er langs bent.
-var nextPatrick = 400;
+var nextPatrick = 400, rotjeStemVorige = false;
+const RT_STEM_KANS = 0.2;
+const RT_MEV_ROEP = ['Hé! Ben jij gek?!', 'Ik bel de politie!', 'Schaam je!', 'Doe normaal!', 'Mijn hond schrikt!'];
+const RT_PAT_ROEP = ['Pak aan!', 'Rustig mevrouw!', 'Hier, voor u!', 'Gelukkig nieuwjaar!', 'Is legaal hoor!'];
 const RT_STAND = 2.5, RT_GROOT = 1.3; // groter dan normaal, dan valt het op // seconden van begin tot Jens erlangs is
 const rotjeMat = M('#d81f26'), rotjeLont = M('#f0e0b0');
 const afvalGroen = M('#2f6b3a'), afvalRand = M('#1d4a26');
@@ -9646,6 +9649,8 @@ function spawnPatrickRotje(z) {
   const rotje = makeRotje(); rotje.visible = false; rotje.scale.setScalar(2.2); g.add(rotje);
   for (const d of [pat.root, mev.root, bak]) d.scale.setScalar(RT_GROOT);
   const kijkMev = side < 0 ? Math.PI * 1.5 - 0.3 : Math.PI / 2 + 0.3; // korte draai vanaf PI
+  // de stemmen maar af en toe (en nooit twee keer achter elkaar), anders wordt het snel irritant
+  const stem = !rotjeStemVorige && Math.random() < RT_STEM_KANS; rotjeStemVorige = stem;
   const deksel = bak.userData.deksel;
   addObj('deco', g, side * (ROAD_W / 2 + 1.3), z, 0, 0, 0, { y: 0.14, t: -1, k: 1, dv: null, mj: 0, my: 0, pj: 0, py: 0, stap: 0,
     upd(o, dt) {
@@ -9680,14 +9685,14 @@ function spawnPatrickRotje(z) {
       // 1: mevrouw roept
       if (o.stap === 1 && t > 0.6) {
         o.stap = 2;
-        if (playClip('illegaal', true)) voiceDuck = 0.3;
-        bubble(mev.head, 'DAT IS ILLEGAAL!', 'angry', 1.3);
+        if (stem && playClip('illegaal', true)) voiceDuck = 0.3;
+        bubble(mev.head, stem ? 'DAT IS ILLEGAAL!' : pick(RT_MEV_ROEP), 'angry', 1.3);
       }
       // 2: Patrick draait zich om en gooit er eentje terug, hoge boog over de weg
       if (o.stap === 2 && t > 1.55) {
         o.stap = 3; o.gooiT = t;
-        if (playClip('categorie1', true)) voiceDuck = 0.3;
-        bubble(pat.head, 'Mevrouw, het is gewoon categorie 1!', 'shout', 1.7);
+        if (stem && playClip('categorie1', true)) voiceDuck = 0.3;
+        bubble(pat.head, stem ? 'Mevrouw, het is gewoon categorie 1!' : pick(RT_PAT_ROEP), 'shout', stem ? 1.7 : 1.2);
         rotje.visible = true;
       }
       if (o.stap === 3) {
