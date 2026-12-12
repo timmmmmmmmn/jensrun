@@ -1,0 +1,29 @@
+{
+  "name": "jensrun",
+  "productName": "Jens Run",
+  "version": "1.0.0",
+  "description": "Jens Run voor de Steam Deck",
+  "author": "Tim van Bergen <tim@timvanbergen.nl>",
+  "homepage": "https://jensrun.timvanbergen.nl",
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux AppImage --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "nl.timvanbergen.jensrun",
+    "artifactName": "JensRun.AppImage",
+    "files": ["main.js", "preload.js", "offline.html", "icon.png"],
+    "linux": {
+      "target": "AppImage",
+      "category": "Game",
+      "icon": "icon.png",
+      "executableArgs": ["--no-sandbox"]
+    }
+  }
+}

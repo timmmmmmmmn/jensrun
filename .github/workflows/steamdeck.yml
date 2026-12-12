@@ -1,0 +1,34 @@
+name: Steam Deck-app
+
+# Bij een wijziging aan de Steam Deck-app: een AppImage bouwen en op de vaste release 'steamdeck' zetten.
+# Die release is nooit 'latest', want daar kijkt de updater van de Android-app naar.
+on:
+  push:
+    branches: [main]
+    paths: ['steamdeck/**', '.github/workflows/steamdeck.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: AppImage bouwen
+        working-directory: steamdeck
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+      - name: Release bijwerken
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view steamdeck >/dev/null 2>&1 || gh release create steamdeck --title "Jens Run voor de Steam Deck" \
+            --notes "Installeren op de Steam Deck (bureaubladmodus, Konsole): curl -fsSL https://jensrun.timvanbergen.nl/steamdeck.sh | bash" \
+            --latest=false
+          gh release upload steamdeck steamdeck/dist/JensRun.AppImage --clobber

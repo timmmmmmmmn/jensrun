@@ -1536,3 +1536,13 @@ html.oudnieuw #menu.fm::before {
 .ad-titel { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) rotate(-2deg); background: linear-gradient(#ffd23f, #ff9a1f); color: #2a0a00; font: 400 clamp(18px, 3.4vw, 34px) var(--title); letter-spacing: 1px; padding: 4px 16px; border-radius: 10px; box-shadow: 0 4px 0 #8a3a00, 0 0 30px rgba(255,180,40,.6); white-space: nowrap; pointer-events: none; }
 .ad-skip { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); font: 700 18px Barlow, sans-serif; color: #fff; background: rgba(0,0,0,.72); border: 2px solid rgba(255,255,255,.8); border-radius: 10px; padding: 10px 18px; cursor: pointer; }
 .ad-skip:active { transform: translateY(1px); }
+
+/* ---------- controller / Steam Deck ---------- */
+.padt { display: none; }
+html.pad .press .padt, html.pad .fm-hint .padt { display: inline; }
+html.pad .press .desk, html.pad .press .mob, html.pad .fm-hint .desk { display: none !important; }
+.padk { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; line-height: 1; font-family: inherit; font-weight: 800; margin: 0 .15em; border-radius: 50%; background: #1f9d55; color: #fff; font-style: normal; font-size: .85em; vertical-align: .05em; box-shadow: 0 2px 0 rgba(0,0,0,.5); }
+.padk.a { background: #1f9d55; } .padk.b { background: #d63c3c; } .padk.x { background: #2f6fde; } .padk:not(.a):not(.b):not(.x) { background: #555; }
+html.pad .pad-focus { outline: 3px solid var(--orange) !important; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(255,120,30,.35), 0 0 24px rgba(255,120,30,.55) !important; position: relative; z-index: 2; transition: outline-offset .12s; }
+html:not(.pad) .pad-focus { outline: none; }
+html.deck .start-legal a, html.deck .start-maker { pointer-events: none; }

@@ -11514,41 +11514,219 @@ if (window.JensRunNative?.checkUpdate) {
 }
 
 // =====================================================================
-//  CONTROLLER (PlayStation / Xbox / elke standaard gamepad)
+//  CONTROLLER (Steam Deck / Xbox / PlayStation / elke standaard gamepad)
+//  In het spel: stick of d-pad wisselen, A springen, B glijden, X/Y nitraat, Start pauze.
+//  In de menu's: d-pad of stick kiest een knop (oranje rand), A drukt, B terug,
+//  LB/RB wisselen tabbladen, rechterstick scrolt.
 // =====================================================================
 const padPrev = {};
-let padAxis = 0, padSeen = false;
+let padAxis = 0, padSeen = false, padT = 0, padFocus = null, padRep = { dir: null, t: 0 }, padMini = {}, padScherm = { s: null, t: 0 };
+const DECK = !!window.JensRunDesktop?.deck;
+if (DECK) document.documentElement.classList.add('deck', 'pad');
+const PAD_BACK = ['#setBack', '#shopBack', '#boardBack', '#fameBack', '#achBack', '#lvBack', '#instBack', '#prBack', '#acBack', '#passBack', '#krantBack', '#soBack', '#wkBack', '#pbBack', '#kmBack', '#lkBack', '#arcBack', '#photoBack', '#flTerug', '#newsClose', '#osShopClose', '#xClose', '#overMenu', '#moMenu', '#mpQuit'];
+const PAD_SEL = 'button, a[href], input:not([type=hidden]), select, textarea, [role=button], [data-mode], [tabindex]:not([tabindex="-1"])';
+function padMode(on) {
+  document.documentElement.classList.toggle('pad', on || DECK);
+  if (!on) padFocusSet(null);
+}
+// muis of vinger: de controllerrand weer weg
+window.addEventListener('pointerdown', () => padMode(false), true);
+window.addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) padMode(false); }, true);
+// kan je deze knop nu echt aanklikken (niet verstopt, niet onder een ander scherm)?
+function padBereik(el) {
+  if (el.disabled || el.closest('.hidden, [hidden], [inert]')) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return false;
+  if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
+    // buiten beeld in een lijst die scrolt: telt mee als die lijst zelf bereikbaar is
+    const sc = padScroller(el);
+    if (!sc || sc === document.scrollingElement) return false;
+    const q = sc.getBoundingClientRect(), t = document.elementFromPoint(clamp(q.left + q.width / 2, 0, innerWidth - 1), clamp(q.top + q.height / 2, 0, innerHeight - 1));
+    return !!t && sc.contains(t);
+  }
+  const t = document.elementFromPoint(x, y);
+  return !!t && (el === t || el.contains(t) || t.contains(el));
+}
+function padScroller(el) {
+  for (let e = el?.parentElement; e; e = e.parentElement) {
+    const st = getComputedStyle(e);
+    if (/(auto|scroll)/.test(st.overflowY + st.overflowX) && (e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)) return e;
+  }
+  return null;
+}
+function padKnoppen() { return [...document.querySelectorAll(PAD_SEL)].filter((el) => !el.parentElement?.closest(PAD_SEL) && padBereik(el)); }
+function padFocusSet(el) {
+  if (padFocus === el) return;
+  padFocus?.classList.remove('pad-focus');
+  padFocus = el;
+  if (!el) return;
+  el.classList.add('pad-focus');
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+}
+// de knop die het dichtst in de gekozen richting ligt
+function padStap(dx, dy) {
+  const ks = padKnoppen();
+  if (!ks.length) return;
+  if (!padFocus || !ks.includes(padFocus)) {
+    padFocusSet(ks.find((k) => k.id === 'playBtn' || k.id === 'resumeBtn') || ks.find((k) => /btn big|fm-go/.test(k.className)) || ks[0]);
+    return;
+  }
+  const r = padFocus.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let best = null, bs = Infinity;
+  for (const k of ks) {
+    if (k === padFocus) continue;
+    const q = k.getBoundingClientRect();
+    // afstand van rand tot rand in de richting, en hoeveel hij ernaast ligt
+    const voor = dx ? (dx > 0 ? q.left - r.right : r.left - q.right) : (dy > 0 ? q.top - r.bottom : r.top - q.bottom);
+    const mid = dx ? (q.left + q.right) / 2 - cx : (q.top + q.bottom) / 2 - cy;
+    if ((dx ? mid * dx : mid * dy) <= 4 && voor < -4) continue;
+    const naast = dx ? Math.max(0, q.top - r.bottom, r.top - q.bottom) : Math.max(0, q.left - r.right, r.left - q.right);
+    const s = Math.max(0, voor) + naast * 3 + (naast > 0 ? 40 : 0);
+    if (s < bs) { bs = s; best = k; }
+  }
+  if (best) { padFocusSet(best); buzz(4); }
+}
+function padDruk() {
+  const el = padFocus;
+  if (!el || !padBereik(el)) { padStap(0, 0); return; }
+  if (el.matches('input[type=range]')) return;
+  if (el.matches('input:not([type=checkbox]):not([type=radio]), textarea, select')) { el.focus(); return; }
+  buzz(8);
+  el.click();
+}
+// links/rechts op een schuif of keuzelijst: de waarde veranderen in plaats van verspringen
+function padSchuif(el, d) {
+  if (el?.matches('input[type=range]')) {
+    const st = +el.step || 1, min = +el.min || 0, max = el.max === '' ? 100 : +el.max;
+    el.value = clamp(+el.value + d * Math.max(st, (max - min) / 20), min, max);
+  } else if (el?.matches('select')) {
+    el.selectedIndex = clamp(el.selectedIndex + d, 0, el.options.length - 1);
+  } else return false;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+}
+function padTerug() {
+  if (glasOpen) { glasSluit(); return; }
+  const b = PAD_BACK.map((s) => $(s)).find((el) => el && padBereik(el));
+  if (b) { buzz(8); b.click(); return; }
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+}
+function padTab(d) {
+  const ts = [...document.querySelectorAll('.fm-tabs > button')].filter(padBereik);
+  if (!ts.length) return;
+  const nu = ts.findIndex((t) => t.classList.contains('on'));
+  const t = ts[(nu + d + ts.length) % ts.length];
+  t.click();
+  padFocusSet(t);
+}
+// minigames: de controller doet zich voor als toetsenbord
+function padToets(k, aan) {
+  if (!!padMini[k] === aan) return;
+  padMini[k] = aan;
+  window.dispatchEvent(new KeyboardEvent(aan ? 'keydown' : 'keyup', { key: k, code: k === ' ' ? 'Space' : k, bubbles: true }));
+}
 function pollPad() {
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const nu = performance.now(), dt = Math.min(0.1, (nu - (padT || nu)) / 1000);
+  padT = nu;
   if (!pads.length) return;
-  const p = pads[0];
-  if (!padSeen) { padSeen = true; note('🎮 Controller verbonden'); }
-  const down = (i) => !!p.buttons[i]?.pressed;
+  const p = pads.find((g) => g.mapping === 'standard') || pads[0];
+  const down = (i) => !!p.buttons[i]?.pressed || (p.buttons[i]?.value || 0) > 0.5;
   const hit = (i) => { const d = down(i), was = padPrev[i]; padPrev[i] = d; return d && !was; };
+  const dz = (v) => (Math.abs(v || 0) < 0.2 ? 0 : v);
   // stick: één stap per beweging
-  const ax = p.axes[0] || 0, dir = ax < -0.55 ? -1 : ax > 0.55 ? 1 : 0;
+  const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+  const dir = ax < -0.55 ? -1 : ax > 0.55 ? 1 : 0;
   const stickHit = dir !== 0 && dir !== padAxis; padAxis = dir;
-  const left = hit(14) || (stickHit && dir < 0), right = hit(15) || (stickHit && dir > 0);
-  const a = hit(0), b = hit(1), x = hit(2), y = hit(3), up = hit(12), dn = hit(13), start = hit(9);
+  const knop = {};
+  for (let i = 0; i < 17; i++) knop[i] = hit(i);
+  const iets = Object.values(knop).some(Boolean) || Math.abs(ax) > 0.55 || Math.abs(ay) > 0.55;
+  if (!padSeen && iets) { padSeen = true; if (!DECK) note('🎮 Controller verbonden'); }
+  if (iets) padMode(true);
+  const left = knop[14] || (stickHit && dir < 0), right = knop[15] || (stickHit && dir > 0);
+  const a = knop[0], b = knop[1], x = knop[2], y = knop[3], up = knop[12], dn = knop[13], start = knop[9], sel = knop[8];
   if (!started) { if (a || start) leaveStart(); return; }
+  if (adOpen) { if (a || b || start) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return; }
   if (state === 'run') {
+    padFocusSet(null);
     if (left) act('left');
     if (right) act('right');
-    if (a || up) act('jump');
-    if (b || dn) act('slide');
-    if (x || y) throwNitraat();
-    if (start) pauseGame();
-  } else if (state === 'paused') {
-    if (start || a) resumeGame();
-  } else if (curScreen === '#menu') {
-    if (left || right) { const ks = Object.keys(MODES).filter((k) => !MODES[k].hidden); const open = ks.filter(modeOpen); setMode(open[(open.indexOf(mode) + (right ? 1 : open.length - 1)) % open.length]); }
-    if (a || start) startRun();
-  } else if (state === 'over' && curScreen === '#over') {
-    if (a || start) startRun();
-    if (b) toMenu();
-  } else if (b) {
-    toMenu();
+    if (a || up || (ay < -0.6 && padPrev.ay >= -0.6)) act('jump');
+    if (b || dn || (ay > 0.6 && padPrev.ay <= 0.6)) act('slide');
+    padPrev.ay = ay;
+    if (jacht) { if (x) jachtPower('sprint'); if (y) jachtPower('troeki'); if (knop[5]) jachtPower('trap'); }
+    else if (x || y) throwNitraat();
+    if (start || sel) pauseGame();
+    return;
   }
+  padPrev.ay = ay;
+  if (state === 'mini' && curScreen !== '#miniOver' && !mini.paused && !mini.over) {
+    padFocusSet(null);
+    const L = down(14) || ax < -0.4, R = down(15) || ax > 0.4, U = down(12) || ay < -0.4, D = down(13) || ay > 0.4;
+    padToets('ArrowLeft', L); padToets('ArrowRight', R); padToets('ArrowUp', U); padToets('ArrowDown', D);
+    padToets(' ', down(0) || down(7));
+    if (mini.kind === 'osso') {
+      // schieten met RT, richten met de rechterstick, LB kaars, RB nitraat, X herladen, Y camera
+      mini.keys.vuur = down(7) || down(0);
+      const st = mini.s;
+      if (st) { st.yaw -= dz(p.axes[2]) * dt * 2.6; st.pitch = clamp(st.pitch - dz(p.axes[3]) * dt * 1.8, -0.9, 0.6); }
+      if (knop[4]) MINI.osso.key?.('q');
+      if (knop[5] || b) MINI.osso.key?.('e');
+      if (x) MINI.osso.key?.('r');
+      if (y) MINI.osso.key?.('g');
+    } else {
+      padToets('n', down(1) || down(6));
+      // vuurwerk: LB/RB/X/Y kiezen het soort vuurwerk
+      if (mini.kind === 'vuurwerk') [4, 5, 2, 3].forEach((i, n) => { if (knop[i]) MINI.vuurwerk.key?.(String(n + 1)); });
+    }
+    if (start || sel) miniPause(true);
+    return;
+  }
+  for (const k of Object.keys(padMini)) padToets(k, false);
+  if (state === 'mini') mini.keys.vuur = false;
+  if (curScreen === '#arcade' && arc.game) {
+    if (knop[0]) arcPress(true); else if (!down(0) && arc.down) arcPress(false);
+  }
+  // De Hub: lopen en kijken zit in updateOsso, behalve als de winkel open is
+  if (state === 'kamer' && $('#osShop').classList.contains('hidden')) return;
+  // nieuw scherm: na de animatie meteen een knop kiezen, dan zie je waar je bent
+  if (curScreen !== padScherm.s) { padScherm = { s: curScreen, t: 0.35 }; padFocusSet(null); }
+  if (padScherm.t > 0 && (padScherm.t -= dt) <= 0 && document.documentElement.classList.contains('pad') && !glasOpen) padStap(0, 0);
+  // menu's: richting kiest een knop, ingedrukt houden herhaalt
+  const md = down(14) || ax < -0.55 ? 'l' : down(15) || ax > 0.55 ? 'r' : down(12) || ay < -0.55 ? 'u' : down(13) || ay > 0.55 ? 'd' : null;
+  let stap = false;
+  if (md !== padRep.dir) { padRep.dir = md; padRep.t = 0.38; stap = !!md; }
+  else if (md && (padRep.t -= dt) <= 0) { padRep.t = 0.11; stap = true; }
+  if (stap) {
+    if (glasOpen) glasOpen.toets?.({ key: md === 'u' ? 'ArrowUp' : md === 'd' ? 'ArrowDown' : 'Tab', shiftKey: md === 'l' });
+    else if ((md === 'l' || md === 'r') && padSchuif(padFocus, md === 'l' ? -1 : 1)) buzz(4);
+    else padStap(md === 'l' ? -1 : md === 'r' ? 1 : 0, md === 'u' ? -1 : md === 'd' ? 1 : 0);
+  }
+  // rechterstick: scrollen
+  const sy = dz(p.axes[3]);
+  if (sy) (padScroller(padFocus) || $(curScreen) || document.scrollingElement)?.scrollBy(0, sy * dt * 900);
+  if (glasOpen) {
+    if (a) glasOpen.toets?.({ key: 'Enter' });
+    if (b) glasSluit();
+    return;
+  }
+  if (a) padDruk();
+  if (b) padTerug();
+  if (knop[4]) padTab(-1);
+  if (knop[5]) padTab(1);
+  if (start) {
+    if (state === 'paused') resumeGame();
+    else if (curScreen === '#menu') startRun();
+    else if (state === 'over' && curScreen === '#over') startRun();
+    else if (state === 'mini' && mini.paused) miniPause(false);
+  }
+}
+if (DECK) {
+  $('#set_desk').classList.remove('hidden');
+  $('#set_quit').addEventListener('click', () => window.JensRunDesktop.quit());
 }
 
 // =====================================================================

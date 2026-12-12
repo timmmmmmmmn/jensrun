@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Jens Run</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 600 20px system-ui, sans-serif; }
+  body { display: grid; place-items: center; text-align: center; }
+  h1 { font-size: 64px; margin: 0 0 8px; font-style: italic; }
+  h1 span { color: #ff9a1f; }
+  p { color: #aaa; margin: 0 0 28px; }
+  button { font: inherit; padding: 14px 28px; margin: 0 8px; border: 0; border-radius: 10px; background: #ff9a1f; color: #000; }
+  button.alt { background: #333; color: #fff; }
+  button.f { outline: 3px solid #fff; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<div>
+  <h1>JENS <span>RUN</span></h1>
+  <p>Geen internet. Maak verbinding met wifi en probeer het opnieuw.</p>
+  <button id="b0" class="f" onclick="JensRunDesktop.retry()">Opnieuw (A)</button>
+  <button id="b1" class="alt" onclick="JensRunDesktop.quit()">Afsluiten (B)</button>
+</div>
+<script>
+  // ook met de controller te bedienen
+  let vorig = [];
+  (function kijk() {
+    const p = [...(navigator.getGamepads?.() || [])].find(Boolean);
+    if (p) {
+      const nu = p.buttons.map((b) => b.pressed);
+      if (nu[0] && !vorig[0]) JensRunDesktop.retry();
+      if (nu[1] && !vorig[1]) JensRunDesktop.quit();
+      vorig = nu;
+    }
+    requestAnimationFrame(kijk);
+  })();
+</script>
+</body>
+</html>
