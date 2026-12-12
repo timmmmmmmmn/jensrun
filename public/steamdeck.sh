@@ -9,7 +9,8 @@ set -euo pipefail
 SITE="https://jensrun.timvanbergen.nl"
 APPIMAGE_URL="https://github.com/timmmmmmmmn/jensrun/releases/download/steamdeck/JensRun.AppImage"
 MAP="$HOME/Applications/JensRun"
-APP="$MAP/JensRun.AppImage"
+APP="$MAP/start.sh"
+APPIMAGE="$MAP/JensRun.AppImage"
 DESKTOP="$HOME/.local/share/applications/jensrun.desktop"
 STEAM="$HOME/.local/share/Steam"
 [ -d "$STEAM/userdata" ] || STEAM="$HOME/.steam/steam"
@@ -77,8 +78,13 @@ for u in users:
         shutil.copy(f, f + '.voor-jensrun')
         data = lees(raw, 0)[0]
         data.setdefault('shortcuts', {})
-    lijst = [v for v in data['shortcuts'].values() if isinstance(v, dict) and v.get('AppName', v.get('appname')) != naam]
+    oud = [v for v in data['shortcuts'].values() if isinstance(v, dict) and v.get('AppName', v.get('appname')) == naam]
+    lijst = [v for v in data['shortcuts'].values() if isinstance(v, dict) and v not in oud]
     grid = os.path.join(cfg, 'grid')
+    # plaatjes van een eerdere installatie weghalen
+    for v in oud:
+        a = v.get('appid', ('i', 0))[1] & 0xffffffff
+        for p in glob.glob(os.path.join(grid, '%d*' % a)): os.remove(p)
     if actie == 'erbij':
         lijst.append({
             'appid': ('i', signed), 'AppName': naam, 'Exe': exe, 'StartDir': '"%s"' % map_,
@@ -109,8 +115,21 @@ fi
 
 oranje "Jens Run downloaden…"
 mkdir -p "$MAP/art" "$(dirname "$DESKTOP")"
-curl -fL --progress-bar -o "$APP.nieuw" "$APPIMAGE_URL"
-mv "$APP.nieuw" "$APP"
+curl -fL --progress-bar -o "$APPIMAGE.nieuw" "$APPIMAGE_URL"
+mv "$APPIMAGE.nieuw" "$APPIMAGE"
+chmod +x "$APPIMAGE"
+# uitpakken: dan is FUSE niet nodig en start hij sneller
+oranje "Uitpakken…"
+rm -rf "$MAP/app" "$MAP/squashfs-root"
+(cd "$MAP" && "$APPIMAGE" --appimage-extract >/dev/null)
+mv "$MAP/squashfs-root" "$MAP/app"
+rm -f "$APPIMAGE"
+# Steam start dit script; alles wat de app zegt komt in log.txt
+cat > "$APP" <<'START'
+#!/bin/bash
+cd "$(dirname "$0")"
+exec ./app/jensrun --no-sandbox "$@" > log.txt 2>&1
+START
 chmod +x "$APP"
 for f in hoes breed held logo icoon; do curl -fsSL -o "$MAP/art/$f.png" "$SITE/steamdeck/$f.png"; done
 cp "$MAP/art/icoon.png" "$MAP/icoon.png"
@@ -134,3 +153,4 @@ echo
 oranje "Klaar! Jens Run staat in je Steam-bibliotheek (bij Niet-Steam)."
 echo "Ga terug naar de gamemodus en start hem daar. Besturing: stick/d-pad wisselen, A springen, B glijden,"
 echo "X/Y nitraat, Start pauze. In de menu's: d-pad kiest, A drukt, B terug, LB/RB tabbladen."
+echo "Start hij niet? Kijk dan in $MAP/log.txt"

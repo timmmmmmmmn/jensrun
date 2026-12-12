@@ -24,6 +24,18 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run dist
+      - name: Proefstart (uitgepakt, zoals op de Deck)
+        working-directory: steamdeck/dist
+        run: |
+          sudo apt-get install -y -qq xvfb >/dev/null
+          ./JensRun.AppImage --appimage-extract >/dev/null
+          ls squashfs-root | head -30
+          set +e
+          xvfb-run -a timeout 25 ./squashfs-root/jensrun --no-sandbox > start.log 2>&1
+          code=$?
+          cat start.log
+          echo "exitcode $code (124 = draaide nog na 25 s = goed)"
+          test $code -eq 124
       - name: Release bijwerken
         env:
           GH_TOKEN: ${{ github.token }}

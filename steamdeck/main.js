@@ -5,6 +5,7 @@ const path = require('path');
 
 const SITE = 'https://jensrun.timvanbergen.nl/';
 
+app.commandLine.appendSwitch('no-sandbox');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -25,6 +26,12 @@ function maak() {
   win.webContents.on('before-input-event', (e, inp) => { if (inp.type === 'keyDown' && inp.key === 'F11') win.setFullScreen(!win.isFullScreen()); });
   win.loadURL(SITE);
 }
+
+// alles wat misgaat komt in log.txt (zie start.sh in steamdeck.sh)
+process.on('uncaughtException', (e) => console.error('fout:', e));
+app.on('child-process-gone', (e, d) => console.error('proces weg:', d.type, d.reason, d.exitCode));
+app.on('render-process-gone', (e, w, d) => console.error('pagina weg:', d.reason, d.exitCode));
+console.log('Jens Run', app.getVersion(), 'Electron', process.versions.electron, 'SteamDeck', process.env.SteamDeck || '-');
 
 ipcMain.on('jr-quit', () => app.quit());
 ipcMain.on('jr-retry', (e) => e.sender.loadURL(SITE));
